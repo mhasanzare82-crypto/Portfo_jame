@@ -5,7 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../calculators/pnl_calculator.dart';
-import '../database/app_database.dart';
+import '../repositories/account_repository.dart';
 import '../models/trade.dart';
 import '../repositories/trade_repository.dart';
 import 'color_settings_page.dart';
@@ -16,7 +16,10 @@ class ReportsPage extends StatefulWidget {
   const ReportsPage({
     super.key,
     this.embedded = false,
+    this.accountId,
   });
+
+  final String? accountId;
 
   /// When true, the page renders only its content (no AppBar/Scaffold),
   /// so it can be hosted inside another Scaffold, such as a tab.
@@ -29,7 +32,7 @@ class ReportsPage extends StatefulWidget {
 class _ReportsPageState extends State<ReportsPage> {
   final TradeRepository _tradeRepository = TradeRepository();
 
-  final AppDatabase _database = AppDatabase.instance;
+  final AccountRepository _accountRepository = AccountRepository();
 
   List<Trade> _openTrades = [];
   List<Trade> _closedTrades = [];
@@ -41,8 +44,13 @@ class _ReportsPageState extends State<ReportsPage> {
   @override
   void initState() {
     super.initState();
-
     _loadReport();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReportsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accountId != widget.accountId) _loadReport();
   }
 
   Future<void> _loadReport() async {
@@ -50,11 +58,14 @@ class _ReportsPageState extends State<ReportsPage> {
       _loading = true;
     });
 
-    final openTrades = await _tradeRepository.getOpenTrades();
+    final openTrades = await _tradeRepository.getOpenTrades(accountId: widget.accountId);
 
-    final closedTrades = await _tradeRepository.getClosedTrades();
+    final closedTrades = await _tradeRepository.getClosedTrades(accountId: widget.accountId);
 
-    final initialBalance = await _database.getInitialBalance();
+    final accountSummary = widget.accountId == null
+        ? await _accountRepository.getAllAccountsSummary()
+        : await _accountRepository.getAccountSummary(accountId: widget.accountId!);
+    final initialBalance = (accountSummary['initial_balance'] as num?)?.toDouble() ?? 0;
 
     if (!mounted) return;
 
