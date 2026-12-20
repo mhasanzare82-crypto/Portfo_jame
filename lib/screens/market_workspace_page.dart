@@ -40,10 +40,13 @@ class _MarketWorkspacePageState extends State<MarketWorkspacePage> {
   }
 
   void _requestManualRefresh() {
-    setState(() => _refreshSignal++);
+    setState(() {
+      _refreshSignal++;
+      _selectedSection = 0;
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('درخواست به‌روزرسانی دستی ثبت شد.'),
+        content: Text('در حال به‌روزرسانی فهرست و قیمت‌ها…'),
         duration: Duration(seconds: 2),
       ),
     );
