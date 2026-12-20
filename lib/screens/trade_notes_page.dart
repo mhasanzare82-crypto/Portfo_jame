@@ -22,6 +22,7 @@ import '../models/custom_field.dart';
 import '../models/price_alert.dart';
 import '../models/trade.dart';
 import '../repositories/asset_repository.dart';
+import '../repositories/account_repository.dart';
 import '../repositories/custom_field_repository.dart';
 import '../repositories/pre_trade_repository.dart';
 import '../repositories/price_alert_repository.dart';
@@ -42,7 +43,10 @@ import '../widgets/lbank_positions_panel.dart';
 class NewTradePage extends StatefulWidget {
   const NewTradePage({
     super.key,
+    this.initialAccountId = 'default',
   });
+
+  final String initialAccountId;
 
   @override
   State<NewTradePage> createState() => _NewTradePageState();
@@ -55,6 +59,9 @@ class _NewTradePageState extends State<NewTradePage> {
   final PreTradeRepository _preTradeRepository = PreTradeRepository();
   final CustomFieldRepository _customFieldRepository = CustomFieldRepository();
   final AssetRepository _assetRepository = AssetRepository();
+  final AccountRepository _accountRepository = AccountRepository();
+  List<Map<String, dynamic>> _tradingAccounts = [];
+  String _selectedAccountId = 'default';
 
   final PriceAlertRepository _priceAlertRepository =
       PriceAlertRepository.instance;
@@ -280,6 +287,7 @@ class _NewTradePageState extends State<NewTradePage> {
     _loadNoteDisplaySettings();
 
     _entryTime = DateTime.now();
+    _selectedAccountId = widget.initialAccountId;
 
     _startDurationTimer();
 
@@ -300,6 +308,7 @@ class _NewTradePageState extends State<NewTradePage> {
     try {
       // نماد آخرین انتخاب‌شده پیش از اتصال قیمت و ساخت نمودار بازیابی شود.
       await _loadSelectedFuturesSymbol();
+      await _loadTradingAccounts();
       await Future.wait([
         _loadCustomFields(),
         _loadPreTradeItems(),
@@ -322,6 +331,17 @@ class _NewTradePageState extends State<NewTradePage> {
     });
 
     _recalculate();
+  }
+
+  Future<void> _loadTradingAccounts() async {
+    _tradingAccounts = await _accountRepository.getAllAccounts();
+    if (_tradingAccounts.isEmpty) {
+      _selectedAccountId = 'default';
+      return;
+    }
+    if (!_tradingAccounts.any((account) => account['account_id'] == _selectedAccountId)) {
+      _selectedAccountId = _tradingAccounts.first['account_id'].toString();
+    }
   }
 
   Future<void> _loadSelectedFuturesSymbol() async {
@@ -1341,6 +1361,7 @@ class _NewTradePageState extends State<NewTradePage> {
 
       final trade = Trade(
         tradeId: tradeId,
+        accountId: _selectedAccountId,
         assetSymbol: symbol,
         tradeDirection: _direction,
         tradeType: _tradeType,
@@ -3503,6 +3524,7 @@ class _NewTradePageState extends State<NewTradePage> {
     try {
       final trade = Trade(
         tradeId: DateTime.now().toUtc().microsecondsSinceEpoch.toString(),
+        accountId: _selectedAccountId,
         assetSymbol: symbol,
         tradeDirection: _direction,
         tradeType: _tradeType,
@@ -4498,6 +4520,36 @@ class _NewTradePageState extends State<NewTradePage> {
     );
   }
 
+  Widget _buildTradingAccountSelector() {
+    return Row(
+      children: [
+        const Text('حساب معاملاتی', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            value: _selectedAccountId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            ),
+            items: _tradingAccounts.map((account) {
+              final id = account['account_id'].toString();
+              return DropdownMenuItem<String>(
+                value: id,
+                child: Text(account['account_name']?.toString() ?? 'حساب', overflow: TextOverflow.ellipsis),
+              );
+            }).toList(),
+            onChanged: (value) {
+              if (value != null) setState(() => _selectedAccountId = value);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   // ============================================================
   // Build
   // ============================================================
@@ -4607,6 +4659,8 @@ class _NewTradePageState extends State<NewTradePage> {
                   30,
                 ),
                 children: [
+                  _buildTradingAccountSelector(),
+                  const SizedBox(height: 10),
                   // نمودار کندلی مستقل LBank؛ جدا از WebView سایت‌های سریع.
                   LBankCandlestickChart(
                     key: const ValueKey('lbank-independent-kline-chart'),

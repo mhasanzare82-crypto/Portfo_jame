@@ -9,7 +9,10 @@ import '../utils/number_formatter.dart' as numbers;
 class AssetManagementPage extends StatefulWidget {
   const AssetManagementPage({
     super.key,
+    this.accountId = 'default',
   });
+
+  final String accountId;
 
   @override
   State<AssetManagementPage> createState() => _AssetManagementPageState();
@@ -41,7 +44,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
     try {
       final assets = await _repository.getAllAssets();
-      final accountSummary = await _accountRepository.getAccountSummary();
+      final accountSummary = await _accountRepository.getAccountSummary(accountId: widget.accountId);
 
       if (!mounted) return;
 
@@ -122,6 +125,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               .replaceAll(',', '')) ??
           0;
       await _accountRepository.saveAccountSettings(
+        accountId: widget.accountId,
         initialBalance: parse(initial),
         dailyTargetAmount: parse(daily),
         weeklyTargetAmount: parse(weekly),

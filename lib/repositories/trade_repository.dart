@@ -180,11 +180,13 @@ class TradeRepository {
   // GET ALL
   // ============================================================
 
-  Future<List<Trade>> getAllTrades() async {
+  Future<List<Trade>> getAllTrades({String? accountId}) async {
     final db = await _database.database;
 
     final result = await db.query(
       'trades',
+      where: accountId == null ? null : 'account_id = ?',
+      whereArgs: accountId == null ? null : [accountId],
       orderBy: 'entry_time DESC',
     );
 
@@ -197,15 +199,17 @@ class TradeRepository {
   // OPEN TRADES
   // ============================================================
 
-  Future<List<Trade>> getOpenTrades() async {
+  Future<List<Trade>> getOpenTrades({String? accountId}) async {
     final db = await _database.database;
 
     final result = await db.query(
       'trades',
-      where: 'trade_status = ?',
-      whereArgs: [
-        TradeStatus.open.name,
-      ],
+      where: accountId == null
+          ? 'trade_status = ?'
+          : 'trade_status = ? AND account_id = ?',
+      whereArgs: accountId == null
+          ? [TradeStatus.open.name]
+          : [TradeStatus.open.name, accountId],
       orderBy: 'entry_time DESC',
     );
 
@@ -218,15 +222,17 @@ class TradeRepository {
   // CLOSED TRADES
   // ============================================================
 
-  Future<List<Trade>> getClosedTrades() async {
+  Future<List<Trade>> getClosedTrades({String? accountId}) async {
     final db = await _database.database;
 
     final result = await db.query(
       'trades',
-      where: 'trade_status = ?',
-      whereArgs: [
-        TradeStatus.closed.name,
-      ],
+      where: accountId == null
+          ? 'trade_status = ?'
+          : 'trade_status = ? AND account_id = ?',
+      whereArgs: accountId == null
+          ? [TradeStatus.closed.name]
+          : [TradeStatus.closed.name, accountId],
       orderBy: 'exit_time DESC',
     );
 
@@ -242,6 +248,7 @@ class TradeRepository {
   Future<List<Trade>> getOpenTradesInRange({
     required DateTime start,
     required DateTime end,
+    String? accountId,
   }) async {
     final db = await _database.database;
     final startIso =
@@ -250,8 +257,12 @@ class TradeRepository {
         DateTime(end.year, end.month, end.day + 1).toIso8601String();
     final rows = await db.query(
       'trades',
-      where: 'trade_status = ? AND entry_time >= ? AND entry_time < ?',
-      whereArgs: [TradeStatus.open.name, startIso, endExclusive],
+      where: accountId == null
+          ? 'trade_status = ? AND entry_time >= ? AND entry_time < ?'
+          : 'trade_status = ? AND entry_time >= ? AND entry_time < ? AND account_id = ?',
+      whereArgs: accountId == null
+          ? [TradeStatus.open.name, startIso, endExclusive]
+          : [TradeStatus.open.name, startIso, endExclusive, accountId],
       orderBy: 'entry_time DESC',
     );
     return _rowsToTrades(rows);
@@ -260,6 +271,7 @@ class TradeRepository {
   Future<List<Trade>> getClosedTradesInRange({
     required DateTime start,
     required DateTime end,
+    String? accountId,
   }) async {
     final db = await _database.database;
     final startIso =
@@ -268,9 +280,12 @@ class TradeRepository {
         DateTime(end.year, end.month, end.day + 1).toIso8601String();
     final rows = await db.query(
       'trades',
-      where:
-          'trade_status = ? AND exit_time IS NOT NULL AND exit_time >= ? AND exit_time < ?',
-      whereArgs: [TradeStatus.closed.name, startIso, endExclusive],
+      where: accountId == null
+          ? 'trade_status = ? AND exit_time IS NOT NULL AND exit_time >= ? AND exit_time < ?'
+          : 'trade_status = ? AND exit_time IS NOT NULL AND exit_time >= ? AND exit_time < ? AND account_id = ?',
+      whereArgs: accountId == null
+          ? [TradeStatus.closed.name, startIso, endExclusive]
+          : [TradeStatus.closed.name, startIso, endExclusive, accountId],
       orderBy: 'exit_time DESC',
     );
     return _rowsToTrades(rows);
@@ -281,14 +296,19 @@ class TradeRepository {
   // ============================================================
 
   Future<List<Trade>> getTradesByAsset(
-    String assetSymbol,
-  ) async {
+    String assetSymbol, {
+    String? accountId,
+  }) async {
     final db = await _database.database;
 
     final result = await db.query(
       'trades',
-      where: 'asset_symbol = ?',
-      whereArgs: [assetSymbol],
+      where: accountId == null
+          ? 'asset_symbol = ?'
+          : 'asset_symbol = ? AND account_id = ?',
+      whereArgs: accountId == null
+          ? [assetSymbol]
+          : [assetSymbol, accountId],
       orderBy: 'entry_time DESC',
     );
 
