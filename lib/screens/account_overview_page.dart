@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../calculators/pnl_calculator.dart';
-import '../database/app_database.dart';
+import '../repositories/account_repository.dart';
 import '../models/trade.dart';
 import '../repositories/trade_repository.dart';
 import 'color_settings_page.dart';
@@ -10,7 +10,10 @@ import '../utils/number_formatter.dart' as numbers;
 class AccountOverviewPage extends StatefulWidget {
   const AccountOverviewPage({
     super.key,
+    this.accountId,
   });
+
+  final String? accountId;
 
   @override
   State<AccountOverviewPage> createState() => _AccountOverviewPageState();
@@ -19,7 +22,7 @@ class AccountOverviewPage extends StatefulWidget {
 class _AccountOverviewPageState extends State<AccountOverviewPage> {
   final TradeRepository _tradeRepository = TradeRepository();
 
-  final AppDatabase _database = AppDatabase.instance;
+  final AccountRepository _accountRepository = AccountRepository();
 
   List<Trade> _openTrades = [];
   List<Trade> _closedTrades = [];
@@ -34,11 +37,14 @@ class _AccountOverviewPageState extends State<AccountOverviewPage> {
   }
 
   Future<void> _loadData() async {
-    final openTrades = await _tradeRepository.getOpenTrades();
+    final openTrades = await _tradeRepository.getOpenTrades(accountId: widget.accountId);
 
-    final closedTrades = await _tradeRepository.getClosedTrades();
+    final closedTrades = await _tradeRepository.getClosedTrades(accountId: widget.accountId);
 
-    final initialBalance = await _database.getInitialBalance();
+    final summary = widget.accountId == null
+        ? await _accountRepository.getAllAccountsSummary()
+        : await _accountRepository.getAccountSummary(accountId: widget.accountId!);
+    final initialBalance = (summary['initial_balance'] as num?)?.toDouble() ?? 0;
 
     if (!mounted) return;
 
