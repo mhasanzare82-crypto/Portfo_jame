@@ -434,7 +434,10 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
 
     return Column(
       children: [
-        const _AllMarketSymbolsCard(),
+        _AllMarketSymbolsCard(
+          refreshInterval: widget.refreshInterval,
+          refreshSignal: widget.refreshSignal,
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           child: Column(
@@ -617,7 +620,13 @@ class _MarketChartTabState extends State<_MarketChartTab> {
 /// Aggregated symbols card. Duplicate symbols from different providers remain
 /// separate so each source's quote is visible independently.
 class _AllMarketSymbolsCard extends StatefulWidget {
-  const _AllMarketSymbolsCard();
+  const _AllMarketSymbolsCard({
+    required this.refreshInterval,
+    required this.refreshSignal,
+  });
+
+  final Duration refreshInterval;
+  final int refreshSignal;
 
   @override
   State<_AllMarketSymbolsCard> createState() => _AllMarketSymbolsCardState();
@@ -640,9 +649,23 @@ class _AllMarketSymbolsCardState extends State<_AllMarketSymbolsCard> {
   void initState() {
     super.initState();
     _restoreSources();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _timer = Timer.periodic(widget.refreshInterval, (_) {
       if (_initialized && _enabled.isNotEmpty) _refreshEnabled();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant _AllMarketSymbolsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshInterval != widget.refreshInterval) {
+      _timer?.cancel();
+      _timer = Timer.periodic(widget.refreshInterval, (_) {
+        if (_initialized && _enabled.isNotEmpty) _refreshEnabled();
+      });
+    }
+    if (oldWidget.refreshSignal != widget.refreshSignal) {
+      _refreshEnabled();
+    }
   }
 
   Future<void> _restoreSources() async {
