@@ -32,6 +32,7 @@ class MarketInstrumentService {
   MarketInstrumentService._();
 
   static final Map<String, List<MarketInstrument>> _catalogCache = {};
+  static List<dynamic>? _binanceInstrumentInfo;
   static const Set<String> _catalogOnlySources = {
     'coinbase_spot', 'kraken_spot', 'deriv_public', 'kucoin_usdt_futures',
   };
@@ -106,7 +107,7 @@ class MarketInstrumentService {
         result = await _lbank();
         break;
       case 'binance_usdt_futures':
-        result = await _binance();
+        result = await _binance(forceReload: forceReload);
         break;
       case 'bybit_linear':
         result = await _bybit();
@@ -174,20 +175,26 @@ class MarketInstrumentService {
     return found.values.toList()..sort((a, b) => a.symbol.compareTo(b.symbol));
   }
 
-  static Future<List<MarketInstrument>> _binance() async {
-    final responses = await Future.wait([
-      _get(Uri.https('fapi.binance.com', '/fapi/v1/exchangeInfo')),
-      _get(Uri.https('fapi.binance.com', '/fapi/v1/ticker/24hr')),
-    ]);
-    final info = _map(responses[0]);
+  static Future<List<MarketInstrument>> _binance({
+    required bool forceReload,
+  }) async {
+    if (forceReload || _binanceInstrumentInfo == null) {
+      final info = _map(await _get(
+        Uri.https('fapi.binance.com', '/fapi/v1/exchangeInfo'),
+      ));
+      _binanceInstrumentInfo = _rows(info?['symbols']);
+    }
+    final tickerData = await _get(
+      Uri.https('fapi.binance.com', '/fapi/v1/ticker/24hr'),
+    );
     final tickers = <String, Map<String, dynamic>>{};
-    for (final value in _rows(responses[1])) {
+    for (final value in _rows(tickerData)) {
       final row = _map(value);
       final symbol = row?['symbol']?.toString() ?? '';
       if (symbol.isNotEmpty && row != null) tickers[symbol] = row;
     }
     final result = <MarketInstrument>[];
-    for (final value in _rows(info?['symbols'])) {
+    for (final value in _binanceInstrumentInfo ?? const <dynamic>[]) {
       final row = _map(value);
       if (row == null ||
           row['status']?.toString() != 'TRADING' ||
