@@ -24,6 +24,9 @@ class AccountRepository {
     if (normalizedName.isEmpty) {
       throw ArgumentError('نام حساب نمی‌تواند خالی باشد.');
     }
+    if (!initialBalance.isFinite || initialBalance < 0) {
+      throw ArgumentError('سرمایه اولیه باید عددی معتبر و غیرمنفی باشد.');
+    }
     final db = await _database.database;
     final id = DateTime.now().microsecondsSinceEpoch.toString();
     await db.insert('trading_accounts', {
