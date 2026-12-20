@@ -133,7 +133,7 @@ class MarketInstrumentService {
           found[symbol] = _instrument(
             symbol: symbol,
             name: row['symbolName']?.toString(),
-            category: 'رمزارز',
+            category: 'قراردادهای Swap',
             marketType: 'linear_futures',
             price: _number(row['lastPrice'] ?? row['last'] ?? row['price']),
             change: _number(row['priceChangePercent'] ?? row['changePercent']),
@@ -201,7 +201,7 @@ class MarketInstrumentService {
       result.add(_instrument(
         symbol: symbol,
         category: 'رمزارز',
-        marketType: 'usdt_perpetual',
+        marketType: symbol.endsWith('USDC') ? 'usdc_perpetual' : 'usdt_perpetual',
         price: _number(row['lastPrice']),
         change: rawChange == null ? null : rawChange * 100,
       ));
@@ -228,7 +228,9 @@ class MarketInstrumentService {
         symbol: symbol,
         name: instId,
         category: 'رمزارز',
-        marketType: 'usdt_swap',
+        marketType: instId.split('-').length > 1
+            ? '${instId.split('-')[1].toLowerCase()}_swap'
+            : 'swap',
         price: _number(row['last']),
       ));
     }
@@ -299,7 +301,7 @@ class MarketInstrumentService {
       result.add(_instrument(
         symbol: symbol,
         name: wsname.isEmpty ? alt : wsname,
-        category: 'رمزارز',
+        category: 'بازار نقدی',
         marketType: 'spot',
       ));
     }
