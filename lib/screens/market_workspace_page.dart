@@ -9,31 +9,91 @@ import '../core/market_data/market_symbol_registry.dart';
 import '../widgets/lbank_candlestick_chart.dart';
 
 /// Market workspace shown inside Market > Market.
-class MarketWorkspacePage extends StatelessWidget {
+class MarketWorkspacePage extends StatefulWidget {
   const MarketWorkspacePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Column(
-        children: [
-          Material(
-            color: Theme.of(context).colorScheme.surface,
-            child: const TabBar(
-              tabs: [
-                Tab(text: 'قیمت‌ها', icon: Icon(Icons.price_change_outlined)),
-                Tab(text: 'نمودار', icon: Icon(Icons.show_chart)),
-              ],
-            ),
+  State<MarketWorkspacePage> createState() => _MarketWorkspacePageState();
+}
+
+class _MarketWorkspacePageState extends State<MarketWorkspacePage> {
+  int? _selectedSection;
+
+  Widget _sectionCard({
+    required IconData icon,
+    required String title,
+    required String description,
+    required int section,
+  }) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => setState(() => _selectedSection = section),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+          child: Row(
+            children: [
+              Icon(icon, size: 30, color: theme.colorScheme.primary),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(description, style: theme.textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_left),
+            ],
           ),
-          const Expanded(
-            child: TabBarView(
-              children: [_MarketPricesTab(), _MarketChartTab()],
-            ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final section = _selectedSection;
+    if (section == null) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _sectionCard(
+            icon: Icons.price_change_outlined,
+            title: 'قیمت‌ها',
+            description: 'قیمت لحظه‌ای، کنترل به‌روزرسانی و نمادهای منابع',
+            section: 0,
+          ),
+          _sectionCard(
+            icon: Icons.show_chart,
+            title: 'نمودار',
+            description: 'نمایش نمودار بازار و انتخاب نماد',
+            section: 1,
           ),
         ],
-      ),
+      );
+    }
+
+    return Column(
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _selectedSection = null),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('بازگشت به بخش‌های مارکت'),
+          ),
+        ),
+        Expanded(
+          child: section == 0
+              ? const _MarketPricesTab()
+              : const _MarketChartTab(),
+        ),
+      ],
     );
   }
 }
