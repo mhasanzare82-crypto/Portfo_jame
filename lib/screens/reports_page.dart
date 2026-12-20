@@ -102,6 +102,7 @@ class _ReportsPageState extends State<ReportsPage> {
       } else if (format == 'csv') {
         final rows = trades.map((trade) => [
               trade.tradeId,
+              trade.accountId,
               trade.assetSymbol,
               trade.tradeDirection.name,
               trade.tradeType.name,
@@ -121,6 +122,7 @@ class _ReportsPageState extends State<ReportsPage> {
         content = [
           [
             'trade_id',
+            'account_id',
             'asset_symbol',
             'direction',
             'type',
