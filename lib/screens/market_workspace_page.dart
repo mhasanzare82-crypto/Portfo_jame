@@ -308,7 +308,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   @override
   void initState() {
     super.initState();
-    _loadInstruments();
+    _loadInstruments(forceReload: true);
     _startTimer();
   }
 
@@ -319,7 +319,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
       _startTimer();
     }
     if (oldWidget.refreshSignal != widget.refreshSignal) {
-      _loadInstruments(queueIfLoading: true);
+      _loadInstruments(queueIfLoading: true, forceReload: true);
     }
   }
 
@@ -337,7 +337,10 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     super.dispose();
   }
 
-  Future<void> _loadInstruments({bool queueIfLoading = false}) async {
+  Future<void> _loadInstruments({
+    bool queueIfLoading = false,
+    bool forceReload = false,
+  }) async {
     if (_loading) {
       if (queueIfLoading) _refreshQueued = true;
       return;
@@ -348,7 +351,9 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
       _error = null;
     });
     try {
-      final result = await MarketInstrumentService.fetch(_sourceId);
+      final result = await MarketInstrumentService.fetch(
+        _sourceId, forceReload: forceReload,
+      );
       if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _instruments = result;
@@ -413,7 +418,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
       _loading = false;
       _requestGeneration++;
     });
-    _loadInstruments();
+    _loadInstruments(forceReload: true);
   }
 
   @override
