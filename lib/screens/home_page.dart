@@ -1261,8 +1261,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     nameController.dispose();
     balanceController.dispose();
     if (result == null || result['name']!.isEmpty || !mounted) return;
-    final balanceText = result['balance']!.replaceAll(',', '').trim();
-    final balance = double.tryParse(balanceText) ?? 0;
+    final balanceText = numbers
+        .normalizeNumberInput(result['balance']!)
+        .replaceAll(',', '')
+        .trim();
+    final parsedBalance = balanceText.isEmpty ? 0.0 : double.tryParse(balanceText);
+    if (parsedBalance == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('مقدار سرمایه اولیه معتبر نیست.')),
+      );
+      return;
+    }
+    final balance = parsedBalance;
     if (balance < 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('سرمایه اولیه نمی‌تواند منفی باشد.')));
       return;
@@ -1917,8 +1927,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         children: [
           _tradingAccountSection(),
           const SizedBox(height: 16),
-          // سرمایه و اهداف حساب در صفحه مدیریت دارایی‌ها قرار گرفته‌اند.
-          _targetStatisticsSection(),
+          // اهداف عملکردی فقط برای یک حساب مشخص معنا دارند.
+          if (_selectedAccountId != null) _targetStatisticsSection(),
           const SizedBox(
             height: 20,
           ),
