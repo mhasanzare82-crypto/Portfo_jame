@@ -400,6 +400,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
       _selectedInstrument = null;
       _selectedPrice = null;
       _error = null;
+      _loading = false;
       _requestGeneration++;
     });
     _loadInstruments();
