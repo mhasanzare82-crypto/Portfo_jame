@@ -10,7 +10,10 @@ import '../utils/number_formatter.dart' as numbers;
 class TradeHistoryPage extends StatefulWidget {
   const TradeHistoryPage({
     super.key,
+    this.accountId,
   });
+
+  final String? accountId;
 
   @override
   State<TradeHistoryPage> createState() => _TradeHistoryPageState();
@@ -29,7 +32,7 @@ class _TradeHistoryPageState extends State<TradeHistoryPage> {
   }
 
   Future<void> _loadTrades() async {
-    final trades = await _tradeRepository.getClosedTrades();
+    final trades = await _tradeRepository.getClosedTrades(accountId: widget.accountId);
 
     if (!mounted) return;
 
