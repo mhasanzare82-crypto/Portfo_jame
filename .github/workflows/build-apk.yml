@@ -9,6 +9,7 @@ on:
       - feature/lbank-compact-form-volume-asset-reset
       - feature/trading-chart-cabin-calculator-refinement
       - integration/trade-pnl-live-history
+      - feature/multi-trading-accounts
       - feature/trade-price-history-chart
       - feature/terminal-market-source-adapters
       - feature/market-prices-chart-workspace
