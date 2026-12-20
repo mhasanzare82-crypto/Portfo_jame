@@ -48,6 +48,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
   List<String> _savedWebsites = <String>['https://www.tradingview.com/chart/'];
   final Set<String> _selectedAnalysisIds = <String>{};
   WebViewController? _websiteController;
+  int? _selectedAnalysisSection;
 
   @override
   void initState() {
@@ -819,36 +820,114 @@ class _AnalysisPageState extends State<AnalysisPage> {
     ]);
   }
 
+  Widget _analysisSectionMenuCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required int section,
+  }) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: ListTile(
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: Icon(icon, size: 30),
+        title: Text(title,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: () => setState(() => _selectedAnalysisSection = section),
+      ),
+    );
+  }
+
+  Widget _analysisSectionsMenu() {
+    final validCount =
+        _analyses.where((a) => a['status'] == 'valid').length;
+    final invalidCount =
+        _analyses.where((a) => a['status'] != 'valid').length;
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        _analysisSectionMenuCard(
+          title: 'کابین تحلیل',
+          subtitle: 'ورود به فضای نمایش وب‌سایت تحلیل',
+          icon: Icons.public,
+          section: 0,
+        ),
+        _analysisSectionMenuCard(
+          title: 'تحلیل‌های معتبر',
+          subtitle: '${numbers.formatInteger(validCount)} تحلیل',
+          icon: Icons.check_circle_outline,
+          section: 1,
+        ),
+        _analysisSectionMenuCard(
+          title: 'تحلیل‌های نامعتبر',
+          subtitle: '${numbers.formatInteger(invalidCount)} تحلیل',
+          icon: Icons.block_outlined,
+          section: 2,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-        length: 3,
-        initialIndex: 0,
-        child: Scaffold(
-          appBar: AppBar(
-              toolbarHeight: widget.embedded ? 0 : null,
-              title: widget.embedded ? null : const Text('تحلیل‌ها'),
-              bottom: const TabBar(isScrollable: true, tabs: [
-                Tab(text: 'کابین تحلیل', icon: Icon(Icons.public)),
-                Tab(
-                    text: 'تحلیل‌های معتبر',
-                    icon: Icon(Icons.check_circle_outline)),
-                Tab(
-                    text: 'تحلیل‌های نامعتبر',
-                    icon: Icon(Icons.block_outlined)),
-              ])),
-          body: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : TabBarView(children: [
-                  _websiteTab(),
-                  _analysisListTab(true),
-                  _analysisListTab(false),
-                ]),
-          floatingActionButton: FloatingActionButton(
-              tooltip: 'تحلیل جدید',
-              onPressed: _newAnalysis,
-              child: const Icon(Icons.add)),
-        ));
+    final selectedSection = _selectedAnalysisSection;
+    final sectionContent = selectedSection == 0
+        ? _websiteTab()
+        : selectedSection == 1
+            ? _analysisListTab(true)
+            : selectedSection == 2
+                ? _analysisListTab(false)
+                : _analysisSectionsMenu();
+
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: widget.embedded ? 0 : null,
+        automaticallyImplyLeading: false,
+        leading: !widget.embedded && selectedSection != null
+            ? IconButton(
+                tooltip: 'بازگشت به کارت‌ها',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () =>
+                    setState(() => _selectedAnalysisSection = null),
+              )
+            : null,
+        title: widget.embedded
+            ? null
+            : Text(selectedSection == null
+                ? 'تحلیل‌ها'
+                : selectedSection == 0
+                    ? 'کابین تحلیل'
+                    : selectedSection == 1
+                        ? 'تحلیل‌های معتبر'
+                        : 'تحلیل‌های نامعتبر'),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : selectedSection == null
+              ? _analysisSectionsMenu()
+              : Column(
+                  children: [
+                    if (widget.embedded)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _selectedAnalysisSection = null),
+                          icon: const Icon(Icons.arrow_forward),
+                          label: const Text('بازگشت به کارت‌ها'),
+                        ),
+                      ),
+                    Expanded(child: sectionContent),
+                  ],
+                ),
+      floatingActionButton: FloatingActionButton(
+          tooltip: 'تحلیل جدید',
+          onPressed: _newAnalysis,
+          child: const Icon(Icons.add)),
+    );
   }
 }
 
