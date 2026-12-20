@@ -322,7 +322,7 @@ class MarketInstrumentService {
     for (var offset = 0; offset < result.length; offset += 80) {
       final batch = result.skip(offset).take(80).toList();
       final uri = Uri.https('biquote.io', '/api/latest',
-        <String, dynamic>{'symbols': batch.map((item) => item.symbol).toList()});
+        <String, List<String>>{'symbols': batch.map((item) => item.symbol).toList()});
       try {
         final latest = await _get(uri);
         for (final value in _rows(latest)) {
@@ -330,7 +330,13 @@ class MarketInstrumentService {
           if (row == null) continue;
           final symbol = row['symbol']?.toString() ?? '';
           final price = _number(row['mid'] ?? row['price'] ?? row['last']);
-          final old = batch.where((item) => item.symbol == symbol).firstOrNull;
+          MarketInstrument? old;
+          for (final candidate in batch) {
+            if (candidate.symbol == symbol) {
+              old = candidate;
+              break;
+            }
+          }
           if (old != null) {
             quoted[symbol] = _instrument(
               symbol: symbol,
