@@ -405,8 +405,9 @@ class OkxSwapPriceProvider extends _HttpMarketAdapter
 
   String instrument(String symbol) {
     final s = normalize(symbol);
+    if (s.endsWith('-SWAP')) return s;
     if (!s.endsWith('USDT') || s.length <= 4) {
-      throw ArgumentError('OKX Swap expects a USDT symbol such as BTCUSDT');
+      throw ArgumentError('OKX Swap expects a native SWAP instrument id or USDT pair');
     }
     return '${s.substring(0, s.length - 4)}-USDT-SWAP';
   }
@@ -469,12 +470,17 @@ class CoinbaseSpotPriceProvider extends _HttpMarketAdapter
   @override
   Future<MarketPrice> fetchPrice(String symbol) async {
     final s = normalize(symbol);
-    final quote = s.endsWith('USDT') ? 'USDT' : (s.endsWith('USD') ? 'USD' : '');
-    if (quote.isEmpty || s.length <= quote.length) {
-      throw ArgumentError('Coinbase expects a USD or USDT pair, e.g. BTC-USD');
+    late final String product;
+    if (s.contains('-')) {
+      product = s;
+    } else {
+      final quote = s.endsWith('USDT') ? 'USDT' : (s.endsWith('USD') ? 'USD' : '');
+      if (quote.isEmpty || s.length <= quote.length) {
+        throw ArgumentError('Coinbase expects a native product id such as BTC-USD');
+      }
+      final base = s.substring(0, s.length - quote.length);
+      product = '$base-$quote';
     }
-    final base = s.substring(0, s.length - quote.length);
-    final product = '$base-$quote';
     final data = await getJson(Uri.https('api.exchange.coinbase.com',
         '/products/$product/ticker'));
     if (data is! Map || data['price'] == null) {
@@ -497,14 +503,15 @@ class KrakenSpotPriceProvider extends _HttpMarketAdapter
   @override
   Future<MarketPrice> fetchPrice(String symbol) async {
     final s = normalize(symbol);
-    if (!s.endsWith('USD') && !s.endsWith('USDT')) {
-      throw ArgumentError('Kraken expects a USD/USDT pair such as BTCUSD');
+    if (s.isEmpty) throw ArgumentError('Kraken native pair is required');
+    var pair = s;
+    if (s.endsWith('USD') || s.endsWith('USDT')) {
+      final quote = s.endsWith('USDT') ? 'USDT' : 'USD';
+      var base = s.substring(0, s.length - quote.length);
+      if (base == 'BTC') base = 'XBT';
+      if (base == 'DOGE') base = 'XDG';
+      pair = '$base$quote';
     }
-    final quote = s.endsWith('USDT') ? 'USDT' : 'USD';
-    var base = s.substring(0, s.length - quote.length);
-    if (base == 'BTC') base = 'XBT';
-    if (base == 'DOGE') base = 'XDG';
-    final pair = '$base$quote';
     final data = await getJson(Uri.https('api.kraken.com', '/0/public/Ticker', {'pair':pair}));
     if (data is! Map || (data['error'] is List && (data['error'] as List).isNotEmpty)) {
       throw const FormatException('Kraken ticker request failed');
