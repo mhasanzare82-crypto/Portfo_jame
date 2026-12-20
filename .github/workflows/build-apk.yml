@@ -25,6 +25,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - feature/lbank-compact-form-volume-asset-reset
+      - main
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
