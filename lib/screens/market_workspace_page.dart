@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/market_data/market_data_models.dart';
 import '../core/market_data/market_data_registry.dart';
 import '../core/market_data/market_data_provider.dart';
+import '../core/market_data/market_instrument_service.dart';
 import '../widgets/lbank_candlestick_chart.dart';
 
 /// Market workspace shown inside Market > Market.
@@ -17,6 +18,36 @@ class MarketWorkspacePage extends StatefulWidget {
 
 class _MarketWorkspacePageState extends State<MarketWorkspacePage> {
   int? _selectedSection;
+  int _intervalAmount = 3;
+  String _intervalUnit = 'seconds';
+  int _refreshSignal = 0;
+
+  Duration get _refreshInterval => _intervalUnit == 'minutes'
+      ? Duration(minutes: _intervalAmount)
+      : Duration(seconds: _intervalAmount);
+
+  void _updateIntervalAmount(int? value) {
+    if (value == null) return;
+    setState(() => _intervalAmount = value);
+  }
+
+  void _updateIntervalUnit(String? value) {
+    if (value == null || value == _intervalUnit) return;
+    setState(() {
+      _intervalUnit = value;
+      _intervalAmount = value == 'minutes' ? 1 : 3;
+    });
+  }
+
+  void _requestManualRefresh() {
+    setState(() => _refreshSignal++);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('درخواست به‌روزرسانی دستی ثبت شد.'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
 
   Widget _sectionCard({
     required IconData icon,
@@ -59,9 +90,15 @@ class _MarketWorkspacePageState extends State<MarketWorkspacePage> {
       padding: const EdgeInsets.all(16),
       children: [
         _sectionCard(
+          icon: Icons.tune,
+          title: 'تنظیمات مارکت',
+          description: 'تنظیم فاصله به‌روزرسانی و دریافت دستی قیمت‌ها',
+          section: 2,
+        ),
+        _sectionCard(
           icon: Icons.price_change_outlined,
           title: 'قیمت‌ها',
-          description: 'مشاهده قیمت لحظه‌ای و انتخاب منبع دریافت قیمت',
+          description: 'فهرست ابزارهای معاملاتی هر منبع و قیمت‌های آن‌ها',
           section: 0,
         ),
         _sectionCard(
@@ -79,6 +116,12 @@ class _MarketWorkspacePageState extends State<MarketWorkspacePage> {
     final section = _selectedSection;
     if (section == null) return _sectionsMenu();
 
+    final title = switch (section) {
+      0 => 'قیمت‌ها',
+      1 => 'نمودار',
+      _ => 'تنظیمات مارکت',
+    };
+
     return Column(
       children: [
         Padding(
@@ -90,17 +133,141 @@ class _MarketWorkspacePageState extends State<MarketWorkspacePage> {
                 onPressed: () => setState(() => _selectedSection = null),
                 icon: const Icon(Icons.arrow_back),
               ),
-              Text(
-                section == 0 ? 'قیمت‌ها' : 'نمودار',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
             ],
           ),
         ),
         Expanded(
-          child: section == 0
-              ? const _MarketPricesTab()
-              : const _MarketChartTab(),
+          child: switch (section) {
+            0 => _MarketPricesTab(
+                refreshInterval: _refreshInterval,
+                refreshSignal: _refreshSignal,
+              ),
+            1 => const _MarketChartTab(),
+            _ => _MarketSettingsTab(
+                intervalAmount: _intervalAmount,
+                intervalUnit: _intervalUnit,
+                onAmountChanged: _updateIntervalAmount,
+                onUnitChanged: _updateIntervalUnit,
+                onManualRefresh: _requestManualRefresh,
+              ),
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _MarketSettingsTab extends StatelessWidget {
+  const _MarketSettingsTab({
+    required this.intervalAmount,
+    required this.intervalUnit,
+    required this.onAmountChanged,
+    required this.onUnitChanged,
+    required this.onManualRefresh,
+  });
+
+  final int intervalAmount;
+  final String intervalUnit;
+  final ValueChanged<int?> onAmountChanged;
+  final ValueChanged<String?> onUnitChanged;
+  final VoidCallback onManualRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = intervalUnit == 'minutes'
+        ? List<int>.generate(5, (index) => index + 1)
+        : List<int>.generate(60, (index) => index + 1);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('فاصله به‌روزرسانی خودکار',
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: DropdownButtonFormField<int>(
+                        value: intervalAmount,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'مقدار',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: values.map((value) => DropdownMenuItem(
+                          value: value,
+                          child: Text(value.toString()),
+                        )).toList(),
+                        onChanged: onAmountChanged,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 3,
+                      child: DropdownButtonFormField<String>(
+                        value: intervalUnit,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'واحد زمان',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'seconds',
+                            child: Text('ثانیه'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'minutes',
+                            child: Text('دقیقه'),
+                          ),
+                        ],
+                        onChanged: onUnitChanged,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'بازه مجاز: ۱ ثانیه تا ۵ دقیقه. اگر دریافت اطلاعات از یک منبع بیشتر طول بکشد، درخواست بعدی تا پایان درخواست قبلی اجرا نمی‌شود.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('به‌روزرسانی دستی',
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Text(
+                  'بدون انتظار برای تایمر، دریافت دوباره فهرست و قیمت‌های منبع انتخاب‌شده را درخواست می‌کند.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: onManualRefresh,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('به‌روزرسانی اکنون'),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -108,17 +275,24 @@ class _MarketWorkspacePageState extends State<MarketWorkspacePage> {
 }
 
 class _MarketPricesTab extends StatefulWidget {
-  const _MarketPricesTab();
+  const _MarketPricesTab({
+    required this.refreshInterval,
+    required this.refreshSignal,
+  });
+
+  final Duration refreshInterval;
+  final int refreshSignal;
 
   @override
   State<_MarketPricesTab> createState() => _MarketPricesTabState();
 }
 
 class _MarketPricesTabState extends State<_MarketPricesTab> {
-  final TextEditingController _symbolController =
-      TextEditingController(text: 'BTCUSDT');
+  final TextEditingController _searchController = TextEditingController();
   String _sourceId = 'lbank_futures';
-  MarketPrice? _price;
+  List<MarketInstrument> _instruments = const [];
+  MarketInstrument? _selectedInstrument;
+  MarketPrice? _selectedPrice;
   String? _error;
   bool _loading = false;
   Timer? _timer;
@@ -130,29 +304,60 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   @override
   void initState() {
     super.initState();
-    _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
+    _loadInstruments();
+    _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MarketPricesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshInterval != widget.refreshInterval) {
+      _startTimer();
+    }
+    if (oldWidget.refreshSignal != widget.refreshSignal) {
+      _loadInstruments();
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(widget.refreshInterval, (_) {
+      _loadInstruments();
+    });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _symbolController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    final symbol = _symbolController.text.trim().toUpperCase();
-    if (symbol.isEmpty || _loading) return;
+  Future<void> _loadInstruments() async {
+    if (_loading) return;
     final generation = ++_requestGeneration;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final result = await _provider.fetchPrice(symbol);
+      final result = await MarketInstrumentService.fetch(_sourceId);
       if (!mounted || generation != _requestGeneration) return;
-      setState(() => _price = result);
+      setState(() {
+        _instruments = result;
+        if (_selectedInstrument != null) {
+          for (final item in result) {
+            if (item.symbol == _selectedInstrument!.symbol) {
+              _selectedInstrument = item;
+              break;
+            }
+          }
+        }
+      });
+      if (_selectedInstrument != null &&
+          _selectedInstrument!.price == null) {
+        await _loadSelectedPrice(_selectedInstrument!, generation);
+      }
     } catch (error) {
       if (!mounted || generation != _requestGeneration) return;
       setState(() => _error = error.toString());
@@ -163,108 +368,162 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     }
   }
 
+  Future<void> _loadSelectedPrice(
+    MarketInstrument instrument,
+    int generation,
+  ) async {
+    try {
+      final price = await _provider.fetchPrice(instrument.symbol);
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() => _selectedPrice = price);
+    } catch (_) {
+      // The instrument remains visible even if its individual ticker is
+      // temporarily unavailable or the source is closed.
+    }
+  }
+
+  Future<void> _selectInstrument(MarketInstrument instrument) async {
+    setState(() {
+      _selectedInstrument = instrument;
+      _selectedPrice = null;
+    });
+    if (instrument.price == null) {
+      await _loadSelectedPrice(instrument, _requestGeneration);
+    }
+  }
+
+  void _changeSource(String? value) {
+    if (value == null || value == _sourceId) return;
+    setState(() {
+      _sourceId = value;
+      _instruments = const [];
+      _selectedInstrument = null;
+      _selectedPrice = null;
+      _error = null;
+      _requestGeneration++;
+    });
+    _loadInstruments();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    final query = _searchController.text.trim().toLowerCase();
+    final visible = _instruments.where((item) {
+      return item.symbol.toLowerCase().contains(query) ||
+          item.name.toLowerCase().contains(query) ||
+          item.category.toLowerCase().contains(query);
+    }).toList(growable: false);
+
+    return Column(
       children: [
-        TextField(
-          controller: _symbolController,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            labelText: 'نماد بازار',
-            hintText: 'BTCUSDT',
-            border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              tooltip: 'اعمال نماد',
-              onPressed: _refresh,
-              icon: const Icon(Icons.check),
-            ),
-          ),
-          onSubmitted: (_) => _refresh(),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          value: _sourceId,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'منبع دریافت قیمت',
-            border: OutlineInputBorder(),
-          ),
-          items: MarketDataRegistry.priceProviders
-              .map((provider) => DropdownMenuItem(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          child: Column(
+            children: [
+              DropdownButtonFormField<String>(
+                value: _sourceId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'منبع دریافت اطلاعات',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: MarketDataRegistry.priceProviders.map((provider) =>
+                  DropdownMenuItem(
                     value: provider.id,
                     child: Text(provider.displayName),
-                  ))
-              .toList(),
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() {
-              _sourceId = value;
-              _price = null;
-              _error = null;
-              _requestGeneration++;
-              _loading = false;
-            });
-            _refresh();
-          },
-        ),
-        const SizedBox(height: 20),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('قیمت لحظه‌ای',
-                          style: theme.textTheme.titleMedium),
-                    ),
-                    IconButton(
-                      tooltip: 'به‌روزرسانی',
-                      onPressed: _loading ? null : _refresh,
-                      icon: const Icon(Icons.refresh),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (_loading && _price == null)
-                  const LinearProgressIndicator()
-                else if (_error != null && _price == null)
-                  Text(_error!,
-                      style: TextStyle(color: theme.colorScheme.error))
-                else
-                  Text(
-                    _price == null ? '—' : _price!.price.toString(),
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                  )).toList(),
+                onChanged: _changeSource,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'جست‌وجوی نماد یا نام دارایی',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    tooltip: 'پاک‌کردن جست‌وجو',
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {});
+                    },
+                    icon: const Icon(Icons.clear),
                   ),
-                if (_price != null) ...[
-                  const SizedBox(height: 8),
-                  Text('نماد: ' + _price!.symbol),
-                  Text('منبع: ' + _provider.displayName),
-                  Text('نوع بازار: ' + _price!.marketType),
-                  Text('آخرین دریافت: ' +
-                      _price!.timestamp.toLocal().toString(),
-                      style: theme.textTheme.bodySmall),
-                ],
-                if (_error != null && _price != null) ...[
-                  const SizedBox(height: 8),
-                  Text('خطای دریافت جدید: ' + _error!,
-                      style: TextStyle(color: theme.colorScheme.error)),
-                ],
-              ],
-            ),
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          'قیمت‌ها از منبع انتخاب‌شده دریافت می‌شوند. انتخاب منبع قیمت مستقل از منبع نمودار است.',
-          style: theme.textTheme.bodySmall,
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(_error!,
+                style: TextStyle(color: theme.colorScheme.error)),
+          ),
+        if (_selectedInstrument != null)
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: ListTile(
+              title: Text(_selectedInstrument!.name),
+              subtitle: Text(
+                '${_selectedInstrument!.symbol} • ${_selectedInstrument!.category}',
+              ),
+              trailing: Text(
+                _selectedInstrument!.price?.toString() ??
+                    _selectedPrice?.price.toString() ?? '—',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: visible.isEmpty
+              ? Center(
+                  child: Text(_loading
+                      ? 'در حال دریافت فهرست دارایی‌ها…'
+                      : 'دارایی‌ای برای نمایش پیدا نشد.'),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  itemCount: visible.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final item = visible[index];
+                    final selected =
+                        _selectedInstrument?.symbol == item.symbol;
+                    return ListTile(
+                      dense: true,
+                      selected: selected,
+                      title: Text(item.name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                        '${item.symbol} • ${item.category}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Text(
+                        item.price?.toString() ??
+                            (selected ? _selectedPrice?.price.toString() : null) ??
+                            '—',
+                        textDirection: TextDirection.ltr,
+                      ),
+                      onTap: () => _selectInstrument(item),
+                    );
+                  },
+                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Text(
+            'تعداد ابزارهای این منبع: ${_instruments.length} • به‌روزرسانی خودکار طبق تنظیمات مارکت',
+            style: theme.textTheme.bodySmall,
+          ),
         ),
       ],
     );
