@@ -68,7 +68,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
 
   Duration get _refreshDuration {
     final value = int.tryParse(_refreshValueController.text.trim()) ?? 3;
-    final bounded = value.clamp(1, 1440);
+    final bounded = value.clamp(1, 1440).toInt();
     return _refreshUnit == 'm'
         ? Duration(minutes: bounded)
         : Duration(seconds: bounded);
