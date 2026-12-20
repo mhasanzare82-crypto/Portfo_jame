@@ -67,6 +67,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   static const Duration _uiUpdateInterval = Duration(milliseconds: 300);
 
   List<Trade> _openTrades = [];
+  List<Trade> _allOpenTrades = [];
   List<Trade> _closedTrades = [];
   List<Trade> _rangeOpenTrades = [];
   List<Trade> _rangeClosedTrades = [];
@@ -234,7 +235,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _checkSimulatedLiquidation(String symbol, double price) async {
-    final affected = _openTrades
+    final affected = _allOpenTrades
         .where((trade) =>
             _normalizeSymbol(trade.assetSymbol) == symbol &&
             !_simulatedLiquidationsInProgress.contains(trade.tradeId))
@@ -330,7 +331,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
 
-    final openTradeSymbols = _openTrades
+    final openTradeSymbols = _allOpenTrades
         .map(
           (trade) => _normalizeSymbol(
             trade.assetSymbol,
@@ -425,7 +426,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // =========================================================
 
   Future<void> _loadTrades() async {
-    final openTrades = await _tradeRepository.getOpenTrades(accountId: _selectedAccountId);
+    final allOpenTrades = await _tradeRepository.getOpenTrades();
+    final openTrades = _selectedAccountId == null
+        ? allOpenTrades
+        : allOpenTrades.where((trade) => trade.accountId == _selectedAccountId).toList();
 
     final closedTrades = await _tradeRepository.getClosedTrades(accountId: _selectedAccountId);
 
@@ -444,6 +448,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     setState(() {
       _tradingAccounts = accounts;
+      _allOpenTrades = allOpenTrades;
       if (_tradingAccounts.isNotEmpty && !_tradingAccounts.any((account) => account['account_id'] == _activeAccountId)) {
         _activeAccountId = _tradingAccounts.first['account_id'].toString();
       }
@@ -517,9 +522,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       final results = await Future.wait([
         _tradeRepository.getOpenTradesInRange(
-            start: range.start, end: range.end),
+            start: range.start, end: range.end, accountId: _selectedAccountId),
         _tradeRepository.getClosedTradesInRange(
-            start: range.start, end: range.end),
+            start: range.start, end: range.end, accountId: _selectedAccountId),
       ]);
       if (!mounted) return;
       setState(() {
