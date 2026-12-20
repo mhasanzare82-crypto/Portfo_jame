@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/market_data/market_data_models.dart';
 import '../core/market_data/market_data_registry.dart';
@@ -433,6 +434,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
 
     return Column(
       children: [
+        const _AllMarketSymbolsCard(),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           child: Column(
@@ -608,6 +610,268 @@ class _MarketChartTabState extends State<_MarketChartTab> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Aggregated symbols card. Duplicate symbols from different providers remain
+/// separate so each source's quote is visible independently.
+class _AllMarketSymbolsCard extends StatefulWidget {
+  const _AllMarketSymbolsCard();
+
+  @override
+  State<_AllMarketSymbolsCard> createState() => _AllMarketSymbolsCardState();
+}
+
+class _AllMarketSymbolsCardState extends State<_AllMarketSymbolsCard> {
+  static const _preferenceKey = 'market_all_symbols_enabled_sources_v1';
+  final TextEditingController _search = TextEditingController();
+  final Map<String, List<MarketInstrument>> _data = {};
+  final Map<String, String> _errors = {};
+  final Set<String> _enabled = {};
+  Timer? _timer;
+  bool _expanded = true;
+  bool _loading = false;
+  bool _initialized = false;
+
+  List<MarketPriceProvider> get _sources => MarketDataRegistry.priceProviders;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSources();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_initialized && _enabled.isNotEmpty) _refreshEnabled();
+    });
+  }
+
+  Future<void> _restoreSources() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_preferenceKey);
+    if (!mounted) return;
+    setState(() {
+      if (saved == null) {
+        _enabled.addAll(_sources.map((source) => source.id));
+      } else {
+        _enabled.addAll(saved.where(
+          (id) => _sources.any((source) => source.id == id),
+        ));
+      }
+      _initialized = true;
+    });
+    if (_enabled.isNotEmpty) _refreshEnabled();
+  }
+
+  Future<void> _persistSources() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_preferenceKey, _enabled.toList());
+  }
+
+  Future<void> _toggleSource(String id, bool enabled) async {
+    setState(() {
+      if (enabled) {
+        _enabled.add(id);
+      } else {
+        _enabled.remove(id);
+        _data.remove(id);
+        _errors.remove(id);
+      }
+    });
+    await _persistSources();
+    if (enabled) _refreshOne(id);
+  }
+
+  Future<void> _refreshOne(String id) async {
+    try {
+      final result = await MarketInstrumentService.fetch(id, forceReload: true);
+      if (!mounted || !_enabled.contains(id)) return;
+      setState(() {
+        _data[id] = result;
+        _errors.remove(id);
+      });
+    } catch (error) {
+      if (!mounted || !_enabled.contains(id)) return;
+      setState(() => _errors[id] = error.toString());
+    }
+  }
+
+  Future<void> _refreshEnabled() async {
+    if (_loading || !_initialized) return;
+    setState(() => _loading = true);
+    try {
+      final ids = _enabled.toList(growable: false);
+      await Future.wait(ids.map(_refreshOne));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _search.text.trim().toLowerCase();
+    final rows = <({MarketInstrument instrument, String sourceName})>[];
+    for (final source in _sources) {
+      if (!_enabled.contains(source.id)) continue;
+      for (final instrument in _data[source.id] ?? const <MarketInstrument>[]) {
+        if (query.isNotEmpty &&
+            !instrument.symbol.toLowerCase().contains(query) &&
+            !instrument.name.toLowerCase().contains(query) &&
+            !instrument.category.toLowerCase().contains(query)) {
+          continue;
+        }
+        rows.add((instrument: instrument, sourceName: source.displayName));
+      }
+    }
+    rows.sort((a, b) {
+      final bySymbol = a.instrument.symbol.compareTo(b.instrument.symbol);
+      return bySymbol != 0 ? bySymbol : a.sourceName.compareTo(b.sourceName);
+    });
+    final total = _enabled.fold<int>(
+      0, (sum, id) => sum + (_data[id]?.length ?? 0),
+    );
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            title: const Text('همه نمادها'),
+            subtitle: Text('${_enabled.length} منبع فعال • $total نماد دریافت‌شده'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'به‌روزرسانی همه منابع فعال',
+                  onPressed: _loading ? null : _refreshEnabled,
+                  icon: const Icon(Icons.refresh),
+                ),
+                IconButton(
+                  tooltip: _expanded ? 'جمع‌کردن کارت' : 'بازکردن کارت',
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+                ),
+              ],
+            ),
+          ),
+          if (_expanded) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'جست‌وجوی نماد، نام یا دسته‌بندی',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    tooltip: 'پاک‌کردن جست‌وجو',
+                    onPressed: () {
+                      _search.clear();
+                      setState(() {});
+                    },
+                    icon: const Icon(Icons.clear),
+                  ),
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('منابع دریافت اطلاعات',
+                    style: Theme.of(context).textTheme.titleSmall),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 0,
+                children: _sources.map((source) => FilterChip(
+                  label: Text(source.displayName),
+                  selected: _enabled.contains(source.id),
+                  onSelected: (value) => _toggleSource(source.id, value),
+                )).toList(),
+              ),
+            ),
+            if (_loading) const LinearProgressIndicator(minHeight: 2),
+            ..._errors.entries.map((entry) => Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  '${_sources.firstWhere((source) => source.id == entry.key).displayName}: دریافت ناموفق',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            )),
+            const Divider(height: 16),
+            if (rows.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(_enabled.isEmpty
+                    ? 'حداقل یک منبع را فعال کن.'
+                    : _loading
+                        ? 'در حال دریافت نمادها…'
+                        : 'نمادی برای نمایش پیدا نشد.'),
+              )
+            else
+              SizedBox(
+                height: 360,
+                child: ListView.separated(
+                  itemCount: rows.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final row = rows[index];
+                    final item = row.instrument;
+                    final change = item.changePercent;
+                    return ListTile(
+                      dense: true,
+                      title: Text(item.name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                        '${item.symbol} • ${row.sourceName} • ${item.category}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            item.price?.toString() ?? '—',
+                            textDirection: TextDirection.ltr,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          Text(
+                            change == null
+                                ? '—'
+                                : '${change >= 0 ? '+' : ''}${change.toStringAsFixed(2)}%',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: change == null
+                                  ? Theme.of(context).colorScheme.onSurfaceVariant
+                                  : change >= 0 ? Colors.green : Colors.red,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }
