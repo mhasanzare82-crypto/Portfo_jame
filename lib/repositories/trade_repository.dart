@@ -248,6 +248,7 @@ class TradeRepository {
   Future<List<Trade>> getOpenTradesInRange({
     required DateTime start,
     required DateTime end,
+    String? accountId,
   }) async {
     final db = await _database.database;
     final startIso =
@@ -256,8 +257,12 @@ class TradeRepository {
         DateTime(end.year, end.month, end.day + 1).toIso8601String();
     final rows = await db.query(
       'trades',
-      where: 'trade_status = ? AND entry_time >= ? AND entry_time < ?',
-      whereArgs: [TradeStatus.open.name, startIso, endExclusive],
+      where: accountId == null
+          ? 'trade_status = ? AND entry_time >= ? AND entry_time < ?'
+          : 'trade_status = ? AND entry_time >= ? AND entry_time < ? AND account_id = ?',
+      whereArgs: accountId == null
+          ? [TradeStatus.open.name, startIso, endExclusive]
+          : [TradeStatus.open.name, startIso, endExclusive, accountId],
       orderBy: 'entry_time DESC',
     );
     return _rowsToTrades(rows);
@@ -266,6 +271,7 @@ class TradeRepository {
   Future<List<Trade>> getClosedTradesInRange({
     required DateTime start,
     required DateTime end,
+    String? accountId,
   }) async {
     final db = await _database.database;
     final startIso =
@@ -274,9 +280,12 @@ class TradeRepository {
         DateTime(end.year, end.month, end.day + 1).toIso8601String();
     final rows = await db.query(
       'trades',
-      where:
-          'trade_status = ? AND exit_time IS NOT NULL AND exit_time >= ? AND exit_time < ?',
-      whereArgs: [TradeStatus.closed.name, startIso, endExclusive],
+      where: accountId == null
+          ? 'trade_status = ? AND exit_time IS NOT NULL AND exit_time >= ? AND exit_time < ?'
+          : 'trade_status = ? AND exit_time IS NOT NULL AND exit_time >= ? AND exit_time < ? AND account_id = ?',
+      whereArgs: accountId == null
+          ? [TradeStatus.closed.name, startIso, endExclusive]
+          : [TradeStatus.closed.name, startIso, endExclusive, accountId],
       orderBy: 'exit_time DESC',
     );
     return _rowsToTrades(rows);
