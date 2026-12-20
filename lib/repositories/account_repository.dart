@@ -1,3 +1,5 @@
+import 'package:sqflite/sqflite.dart';
+
 import '../database/app_database.dart';
 
 class AccountRepository {
@@ -101,6 +103,16 @@ class AccountRepository {
       where: 'account_id = ?',
       whereArgs: [accountId],
     );
+    if (accountId == 'default') {
+      await db.insert(
+        'settings',
+        {
+          'setting_key': 'initial_balance',
+          'setting_value': initialBalance.toString(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
   }
 
   Future<double> getInitialCapital({String accountId = 'default'}) async {
