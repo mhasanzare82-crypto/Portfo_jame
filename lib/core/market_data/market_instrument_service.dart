@@ -294,7 +294,7 @@ class MarketInstrumentService {
       if (row == null) continue;
       final alt = row['altname']?.toString() ?? entry.key;
       final wsname = row['wsname']?.toString() ?? '';
-      if (alt.isEmpty || row['status']?.toString() == 'offline') continue;
+      if (alt.isEmpty || (row['status'] != null && row['status']?.toString() != 'online')) continue;
       final symbol = alt.toUpperCase();
       result.add(_instrument(
         symbol: symbol,
