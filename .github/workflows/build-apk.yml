@@ -14,7 +14,7 @@ on:
       - feature/terminal-market-source-adapters
       - feature/market-prices-chart-workspace
       - feature/market-refresh-controls-source-symbols
-      - main
+      - integration/all-three-features\n      - main
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
