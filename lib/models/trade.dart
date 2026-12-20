@@ -15,6 +15,7 @@ enum TradeStatus {
 
 class Trade {
   final String tradeId;
+  final String accountId;
 
   final String assetSymbol;
   final TradeDirection tradeDirection;
@@ -91,6 +92,7 @@ class Trade {
 
   const Trade({
     required this.tradeId,
+    this.accountId = 'default',
     required this.assetSymbol,
     required this.tradeDirection,
     required this.tradeType,
@@ -156,6 +158,7 @@ class Trade {
 
   Trade copyWith({
     String? tradeId,
+    String? accountId,
     String? assetSymbol,
     TradeDirection? tradeDirection,
     TradeType? tradeType,
@@ -198,6 +201,7 @@ class Trade {
   }) {
     return Trade(
       tradeId: tradeId ?? this.tradeId,
+      accountId: accountId ?? this.accountId,
       assetSymbol: assetSymbol ?? this.assetSymbol,
       tradeDirection: tradeDirection ?? this.tradeDirection,
       tradeType: tradeType ?? this.tradeType,
@@ -256,6 +260,7 @@ class Trade {
   Map<String, dynamic> toMap() {
     return {
       'trade_id': tradeId,
+      'account_id': accountId,
       'asset_symbol': assetSymbol,
       'trade_direction': tradeDirection.name,
       'trade_type': tradeType.name,
@@ -307,6 +312,7 @@ class Trade {
   }) {
     return Trade(
       tradeId: map['trade_id']?.toString() ?? '',
+      accountId: map['account_id']?.toString() ?? 'default',
       assetSymbol: map['asset_symbol']?.toString() ?? '',
       tradeDirection: _directionFromString(
         map['trade_direction']?.toString(),
