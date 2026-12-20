@@ -296,14 +296,19 @@ class TradeRepository {
   // ============================================================
 
   Future<List<Trade>> getTradesByAsset(
-    String assetSymbol,
-  ) async {
+    String assetSymbol, {
+    String? accountId,
+  }) async {
     final db = await _database.database;
 
     final result = await db.query(
       'trades',
-      where: 'asset_symbol = ?',
-      whereArgs: [assetSymbol],
+      where: accountId == null
+          ? 'asset_symbol = ?'
+          : 'asset_symbol = ? AND account_id = ?',
+      whereArgs: accountId == null
+          ? [assetSymbol]
+          : [assetSymbol, accountId],
       orderBy: 'entry_time DESC',
     );
 
