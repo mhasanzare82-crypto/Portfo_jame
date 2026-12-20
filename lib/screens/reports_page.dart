@@ -776,7 +776,7 @@ class _ReportsPageState extends State<ReportsPage> {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const TradeHistoryPage()),
+                  MaterialPageRoute(builder: (_) => TradeHistoryPage(accountId: widget.accountId)),
                 );
               },
             ),
