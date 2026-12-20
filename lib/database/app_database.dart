@@ -82,6 +82,28 @@ class AppDatabase {
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+
+    // Preserve the legacy initial balance setting when upgrading older installs.
+    final legacyBalance = await db.query(
+      'settings',
+      columns: ['setting_value'],
+      where: 'setting_key = ?',
+      whereArgs: ['initial_balance'],
+      limit: 1,
+    );
+    if (legacyBalance.isNotEmpty) {
+      final value = double.tryParse(
+            legacyBalance.first['setting_value']?.toString() ?? '',
+          ) ??
+          0;
+      if (value != 0) {
+        await db.update(
+          'trading_accounts',
+          {'initial_balance': value},
+          where: "account_id = 'default' AND initial_balance = 0",
+        );
+      }
+    }
   }
 
   // ============================================================
