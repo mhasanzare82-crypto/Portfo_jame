@@ -1330,7 +1330,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context,
       MaterialPageRoute(
         builder: (context) {
-          return const AssetManagementPage();
+          return AssetManagementPage(accountId: _activeAccountId);
         },
       ),
     );
