@@ -151,19 +151,33 @@ class MarketInstrumentService {
   }
 
   static Future<List<MarketInstrument>> _binance() async {
-    final data = await _get(Uri.https('fapi.binance.com', '/fapi/v1/ticker/24hr'));
-    final result = <MarketInstrument>[];
-    for (final value in _rows(data)) {
+    final responses = await Future.wait([
+      _get(Uri.https('fapi.binance.com', '/fapi/v1/exchangeInfo')),
+      _get(Uri.https('fapi.binance.com', '/fapi/v1/ticker/24hr')),
+    ]);
+    final info = _map(responses[0]);
+    final tickers = <String, Map<String, dynamic>>{};
+    for (final value in _rows(responses[1])) {
       final row = _map(value);
-      if (row == null) continue;
+      final symbol = row?['symbol']?.toString() ?? '';
+      if (symbol.isNotEmpty && row != null) tickers[symbol] = row;
+    }
+    final result = <MarketInstrument>[];
+    for (final value in _rows(info?['symbols'])) {
+      final row = _map(value);
+      if (row == null ||
+          row['status']?.toString() != 'TRADING' ||
+          row['contractType']?.toString() != 'PERPETUAL') continue;
       final symbol = row['symbol']?.toString() ?? '';
-      if (!symbol.endsWith('USDT')) continue;
+      final quote = row['quoteAsset']?.toString() ?? '';
+      if (symbol.isEmpty || (quote != 'USDT' && quote != 'USDC')) continue;
+      final ticker = tickers[symbol];
       result.add(_instrument(
         symbol: symbol,
         category: 'رمزارز',
-        marketType: 'usdt_perpetual',
-        price: _number(row['lastPrice']),
-        change: double.tryParse(row['priceChangePercent']?.toString() ?? ''),
+        marketType: '${quote.toLowerCase()}_perpetual',
+        price: _number(ticker?['lastPrice']),
+        change: double.tryParse(ticker?['priceChangePercent']?.toString() ?? ''),
       ));
     }
     if (result.isEmpty) throw const FormatException('فهرست نمادهای Binance خالی است.');
@@ -182,7 +196,7 @@ class MarketInstrumentService {
       final row = _map(value);
       if (row == null) continue;
       final symbol = row['symbol']?.toString() ?? '';
-      if (symbol.isEmpty || !symbol.endsWith('USDT')) continue;
+      if (symbol.isEmpty) continue;
       final rawChange = double.tryParse(row['price24hPcnt']?.toString() ?? '');
       result.add(_instrument(
         symbol: symbol,
@@ -208,8 +222,8 @@ class MarketInstrumentService {
       final row = _map(value);
       if (row == null) continue;
       final instId = row['instId']?.toString() ?? '';
-      if (!instId.endsWith('-USDT-SWAP')) continue;
-      final symbol = instId.replaceAll('-', '').replaceAll('SWAP', '');
+      if (!instId.endsWith('-SWAP')) continue;
+      final symbol = instId;
       result.add(_instrument(
         symbol: symbol,
         name: instId,
@@ -255,10 +269,9 @@ class MarketInstrumentService {
       final row = _map(value);
       if (row == null || row['status']?.toString() != 'online') continue;
       final id = row['id']?.toString() ?? '';
-      final quote = row['quote_currency']?.toString() ?? '';
-      if (id.isEmpty || (quote != 'USD' && quote != 'USDT')) continue;
+      if (id.isEmpty) continue;
       result.add(_instrument(
-        symbol: id.replaceAll('-', ''),
+        symbol: id,
         name: id,
         category: 'رمزارز',
         marketType: 'spot',
@@ -279,15 +292,10 @@ class MarketInstrumentService {
     for (final entry in pairs.entries) {
       final row = _map(entry.value);
       if (row == null) continue;
-      final quote = row['quote']?.toString() ?? '';
       final alt = row['altname']?.toString() ?? entry.key;
       final wsname = row['wsname']?.toString() ?? '';
-      if (quote != 'ZUSD' && quote != 'USD' && quote != 'USDT') continue;
-      var symbol = alt.toUpperCase();
-      if (symbol.startsWith('XBT')) symbol = 'BTC' + symbol.substring(3);
-      if (symbol.startsWith('XXBT')) symbol = 'BTC' + symbol.substring(4);
-      if (symbol.startsWith('XDG')) symbol = 'DOGE' + symbol.substring(3);
-      if (symbol.startsWith('XXDG')) symbol = 'DOGE' + symbol.substring(4);
+      if (alt.isEmpty || row['status']?.toString() == 'offline') continue;
+      final symbol = alt.toUpperCase();
       result.add(_instrument(
         symbol: symbol,
         name: wsname.isEmpty ? alt : wsname,
