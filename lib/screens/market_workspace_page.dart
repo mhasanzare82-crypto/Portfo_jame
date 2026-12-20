@@ -295,6 +295,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   MarketPrice? _selectedPrice;
   String? _error;
   bool _loading = false;
+  bool _refreshQueued = false;
   Timer? _timer;
   int _requestGeneration = 0;
 
@@ -315,7 +316,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
       _startTimer();
     }
     if (oldWidget.refreshSignal != widget.refreshSignal) {
-      _loadInstruments();
+      _loadInstruments(queueIfLoading: true);
     }
   }
 
@@ -333,8 +334,11 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     super.dispose();
   }
 
-  Future<void> _loadInstruments() async {
-    if (_loading) return;
+  Future<void> _loadInstruments({bool queueIfLoading = false}) async {
+    if (_loading) {
+      if (queueIfLoading) _refreshQueued = true;
+      return;
+    }
     final generation = ++_requestGeneration;
     setState(() {
       _loading = true;
@@ -363,7 +367,10 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
       setState(() => _error = error.toString());
     } finally {
       if (mounted && generation == _requestGeneration) {
+        final runQueuedRefresh = _refreshQueued;
+        _refreshQueued = false;
         setState(() => _loading = false);
+        if (runQueuedRefresh) _loadInstruments();
       }
     }
   }
