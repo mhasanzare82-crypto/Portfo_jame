@@ -52,6 +52,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final AppDatabase _database = AppDatabase.instance;
 
   final AccountRepository _accountRepository = AccountRepository();
+  List<Map<String, dynamic>> _tradingAccounts = [];
+  String? _selectedAccountId = 'default';
+  String _activeAccountId = 'default';
 
   final Map<String, double> _livePrices = {};
   final Map<String, LBankService> _lbankServices = {};
@@ -422,17 +425,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // =========================================================
 
   Future<void> _loadTrades() async {
-    final openTrades = await _tradeRepository.getOpenTrades();
+    final openTrades = await _tradeRepository.getOpenTrades(accountId: _selectedAccountId);
 
-    final closedTrades = await _tradeRepository.getClosedTrades();
+    final closedTrades = await _tradeRepository.getClosedTrades(accountId: _selectedAccountId);
 
-    final accountSummary = await _accountRepository.getAccountSummary();
+    final results = await Future.wait([
+      _accountRepository.getAllAccounts(),
+      _selectedAccountId == null
+          ? _accountRepository.getAllAccountsSummary()
+          : _accountRepository.getAccountSummary(accountId: _selectedAccountId!),
+    ]);
+    final accounts = results[0] as List<Map<String, dynamic>>;
+    final accountSummary = results[1] as Map<String, dynamic>;
 
     if (!mounted) {
       return;
     }
 
     setState(() {
+      _tradingAccounts = accounts;
+      if (_tradingAccounts.isNotEmpty && !_tradingAccounts.any((account) => account['account_id'] == _activeAccountId)) {
+        _activeAccountId = _tradingAccounts.first['account_id'].toString();
+      }
       _openTrades = openTrades;
       _closedTrades = closedTrades;
 
@@ -726,6 +740,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // =========================================================
 
   Future<void> _editAccountSettings() async {
+    if (_selectedAccountId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('برای ویرایش سرمایه و اهداف، ابتدا یک حساب مشخص را انتخاب کن.')),
+      );
+      return;
+    }
     final initialController = TextEditingController(
       text: _initialBalance == 0 ? '' : _initialBalance.toString(),
     );
@@ -927,6 +947,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     monthlyController.dispose();
 
     await _accountRepository.saveAccountSettings(
+      accountId: _selectedAccountId!,
       initialBalance: initial,
       dailyTargetAmount: daily,
       weeklyTargetAmount: weekly,
@@ -1202,12 +1223,86 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _selectTradingAccount(String? accountId) async {
+    setState(() {
+      _selectedAccountId = accountId;
+      if (accountId != null) _activeAccountId = accountId;
+      _loading = true;
+    });
+    await _loadTrades();
+  }
+
+  Future<void> _createTradingAccount() async {
+    final nameController = TextEditingController();
+    final balanceController = TextEditingController();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('ایجاد حساب معاملاتی'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameController, autofocus: true, decoration: const InputDecoration(labelText: 'نام حساب')),
+            const SizedBox(height: 10),
+            TextField(controller: balanceController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سرمایه اولیه (اختیاری)')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, {'name': nameController.text.trim(), 'balance': balanceController.text.trim()}), child: const Text('ایجاد')),
+        ],
+      ),
+    );
+    nameController.dispose();
+    balanceController.dispose();
+    if (result == null || result['name']!.isEmpty || !mounted) return;
+    final balanceText = result['balance']!.replaceAll(',', '').trim();
+    final balance = double.tryParse(balanceText) ?? 0;
+    if (balance < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('سرمایه اولیه نمی‌تواند منفی باشد.')));
+      return;
+    }
+    try {
+      final id = await _accountRepository.createAccount(name: result['name']!, initialBalance: balance);
+      _selectedAccountId = id;
+      _activeAccountId = id;
+      await _loadTrades();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ایجاد حساب ناموفق بود: $error')));
+    }
+  }
+
+  Widget _tradingAccountSection() {
+    final selectedValue = _selectedAccountId ?? '__all_accounts__';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Text('حساب معاملاتی', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+            TextButton.icon(onPressed: _createTradingAccount, icon: const Icon(Icons.add), label: const Text('حساب جدید')),
+          ],
+        ),
+        DropdownButtonFormField<String>(
+          value: selectedValue,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'نمایش اطلاعات حساب', border: OutlineInputBorder(), isDense: true),
+          items: [
+            const DropdownMenuItem(value: '__all_accounts__', child: Text('همه حساب‌ها')),
+            ..._tradingAccounts.map((account) => DropdownMenuItem<String>(value: account['account_id'].toString(), child: Text(account['account_name']?.toString() ?? 'حساب'))),
+          ],
+          onChanged: (value) => _selectTradingAccount(value == '__all_accounts__' ? null : value),
+        ),
+      ],
+    );
+  }
+
   Future<void> _openNewTrade() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) {
-          return new_trade.NewTradePage();
+          return new_trade.NewTradePage(initialAccountId: _activeAccountId);
         },
       ),
     );
@@ -1815,6 +1910,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _tradingAccountSection(),
+          const SizedBox(height: 16),
           // سرمایه و اهداف حساب در صفحه مدیریت دارایی‌ها قرار گرفته‌اند.
           _targetStatisticsSection(),
           const SizedBox(
@@ -2096,6 +2193,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const MarketPage(),
       ReportsPage(
         embedded: true,
+        accountId: _selectedAccountId,
       ),
       _customItemsTab(),
     ];
