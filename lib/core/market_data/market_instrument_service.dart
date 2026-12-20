@@ -31,6 +31,11 @@ class MarketInstrument {
 class MarketInstrumentService {
   MarketInstrumentService._();
 
+  static final Map<String, List<MarketInstrument>> _catalogCache = {};
+  static const Set<String> _catalogOnlySources = {
+    'coinbase_spot', 'kraken_spot', 'deriv_public', 'kucoin_usdt_futures',
+  };
+
   static Future<dynamic> _get(Uri uri) async {
     final response = await http.get(uri, headers: const {
       'Accept': 'application/json',
@@ -88,31 +93,50 @@ class MarketInstrumentService {
     marketOpen: marketOpen,
   );
 
-  static Future<List<MarketInstrument>> fetch(String providerId) async {
+  static Future<List<MarketInstrument>> fetch(
+    String providerId, {bool forceReload = false}
+  ) async {
+    final cached = _catalogCache[providerId];
+    if (!forceReload && cached != null && _catalogOnlySources.contains(providerId)) {
+      return cached;
+    }
+    late final List<MarketInstrument> result;
     switch (providerId) {
       case 'lbank_futures':
-        return _lbank();
+        result = await _lbank();
+        break;
       case 'binance_usdt_futures':
-        return _binance();
+        result = await _binance();
+        break;
       case 'bybit_linear':
-        return _bybit();
+        result = await _bybit();
+        break;
       case 'okx_swap':
-        return _okx();
+        result = await _okx();
+        break;
       case 'bitget_usdt_futures':
-        return _bitget();
+        result = await _bitget();
+        break;
       case 'coinbase_spot':
-        return _coinbase();
+        result = await _coinbase();
+        break;
       case 'kraken_spot':
-        return _kraken();
+        result = await _kraken();
+        break;
       case 'biquote':
-        return _biquote();
+        result = await _biquote();
+        break;
       case 'deriv_public':
-        return _deriv();
+        result = await _deriv();
+        break;
       case 'kucoin_usdt_futures':
-        return _kucoin();
+        result = await _kucoin();
+        break;
       default:
         throw ArgumentError('منبع بازار ناشناخته است: $providerId');
     }
+    _catalogCache[providerId] = result;
+    return result;
   }
 
   static Future<List<MarketInstrument>> _lbank() async {
