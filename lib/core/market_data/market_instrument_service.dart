@@ -309,7 +309,7 @@ class MarketInstrumentService {
 
   static Future<List<MarketInstrument>> _biquote() async {
     final data = await _get(Uri.https('biquote.io', '/api/symbols',
-      {'quotedWithinDays': '7'}));
+      {'activeOnly': 'true'}));
     final result = <MarketInstrument>[];
     for (final value in _rows(data)) {
       final row = _map(value);
