@@ -32,7 +32,7 @@ class AppDatabase {
 
     return openDatabase(
       path,
-      version: 21,
+      version: 22,
       onConfigure: (db) async {
         await db.execute(
           'PRAGMA foreign_keys = ON',
@@ -48,6 +48,39 @@ class AppDatabase {
           newVersion,
         );
       },
+    );
+  }
+
+  // ============================================================
+  // TRADING ACCOUNTS
+  // ============================================================
+
+  Future<void> _createTradingAccountsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS trading_accounts (
+        account_id TEXT PRIMARY KEY,
+        account_name TEXT NOT NULL,
+        initial_balance REAL NOT NULL DEFAULT 0,
+        daily_target_amount REAL NOT NULL DEFAULT 0,
+        weekly_target_amount REAL NOT NULL DEFAULT 0,
+        monthly_target_amount REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        is_default INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.insert(
+      'trading_accounts',
+      {
+        'account_id': 'default',
+        'account_name': 'حساب اصلی',
+        'initial_balance': 0,
+        'daily_target_amount': 0,
+        'weekly_target_amount': 0,
+        'monthly_target_amount': 0,
+        'created_at': DateTime.now().toIso8601String(),
+        'is_default': 1,
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
     );
   }
 
@@ -74,6 +107,8 @@ class AppDatabase {
         'setting_value': '0',
       },
     );
+
+    await _createTradingAccountsTable(db);
 
     // ==========================================================
     // ASSETS
@@ -106,6 +141,7 @@ class AppDatabase {
     await db.execute('''
       CREATE TABLE trades (
         trade_id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL DEFAULT 'default',
 
         asset_symbol TEXT NOT NULL,
 
@@ -734,6 +770,11 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_trades_account_status
+      ON trades (account_id, trade_status)
+    ''');
+
+    await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_trades_status
       ON trades (trade_status)
     ''');
@@ -1021,6 +1062,17 @@ class AppDatabase {
     // VERSION 21: one-minute live PnL history.
     if (oldVersion < 21) {
       await _createTradePnlHistoryTable(db);
+    }
+
+    // VERSION 22: independent trading accounts.
+    if (oldVersion < 22) {
+      await _createTradingAccountsTable(db);
+      final columns = await db.rawQuery('PRAGMA table_info(trades)');
+      final names = columns.map((row) => row['name']?.toString()).whereType<String>().toSet();
+      if (!names.contains('account_id')) {
+        await db.execute("ALTER TABLE trades ADD COLUMN account_id TEXT NOT NULL DEFAULT 'default'");
+      }
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_trades_account_status ON trades(account_id, trade_status)');
     }
 
     if (oldVersion < 15) {
