@@ -106,23 +106,21 @@ class _MarketPricesTab extends StatefulWidget {
 }
 
 class _MarketPricesTabState extends State<_MarketPricesTab> {
-  final TextEditingController _symbolController =
-      TextEditingController(text: 'BTCUSDT');
+  final TextEditingController _searchController = TextEditingController();
   final TextEditingController _refreshValueController =
       TextEditingController(text: '3');
 
   String _sourceId = 'lbank_futures';
   String _refreshUnit = 's';
-  MarketPrice? _price;
-  String? _error;
-  bool _loading = false;
   Timer? _timer;
+  bool _loadingSymbols = false;
+  bool _refreshingPrices = false;
+  List<String> _symbols = const [];
+  String? _sourceError;
   int _requestGeneration = 0;
-  final Set<String> _enabledSourceIds = {'lbank_futures'};
-  final Map<String, List<String>> _sourceSymbols = {};
-  final Map<String, String> _sourceErrors = {};
-  final Set<String> _loadingSources = {};
+  final Map<String, Future<MarketPrice>> _priceRequests = {};
 
+  List<MarketPriceProvider> get _providers => MarketDataRegistry.priceProviders;
   MarketPriceProvider get _provider =>
       MarketDataRegistry.priceById(_sourceId)!;
 
@@ -134,25 +132,30 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
         : Duration(seconds: bounded);
   }
 
+  List<String> get _visibleSymbols {
+    final query = _searchController.text.trim().toUpperCase();
+    if (query.isEmpty) return _symbols;
+    return _symbols.where((symbol) => symbol.contains(query)).toList();
+  }
+
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _loadSourceSymbols();
     _restartTimer();
-    _loadSourceSymbols('lbank_futures');
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _symbolController.dispose();
+    _searchController.dispose();
     _refreshValueController.dispose();
     super.dispose();
   }
 
   void _restartTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(_refreshDuration, (_) => _refresh());
+    _timer = Timer.periodic(_refreshDuration, (_) => _refreshPrices());
   }
 
   void _applyRefreshSettings() {
@@ -166,283 +169,337 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     _restartTimer();
   }
 
-  Future<void> _loadSourceSymbols(String sourceId) async {
-    if (_loadingSources.contains(sourceId)) return;
-    setState(() {
-      _loadingSources.add(sourceId);
-      _sourceErrors.remove(sourceId);
-    });
-    try {
-      final symbols = await MarketSymbolRegistry.fetch(sourceId);
-      if (!mounted) return;
-      setState(() => _sourceSymbols[sourceId] = symbols);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _sourceErrors[sourceId] = error.toString());
-    } finally {
-      if (mounted) setState(() => _loadingSources.remove(sourceId));
-    }
-  }
-
-  void _toggleSource(String sourceId, bool enabled) {
-    setState(() {
-      if (enabled) {
-        _enabledSourceIds.add(sourceId);
-      } else {
-        _enabledSourceIds.remove(sourceId);
-      }
-    });
-    if (enabled) _loadSourceSymbols(sourceId);
-  }
-
-  Future<void> _refresh() async {
-    final symbol = _symbolController.text.trim().toUpperCase();
-    if (symbol.isEmpty || _loading) return;
+  Future<void> _loadSourceSymbols() async {
     final generation = ++_requestGeneration;
     setState(() {
-      _loading = true;
-      _error = null;
+      _loadingSymbols = true;
+      _sourceError = null;
+      _symbols = const [];
+      _priceRequests.clear();
     });
     try {
-      final result = await _provider.fetchPrice(symbol);
+      final symbols = await MarketSymbolRegistry.fetch(_sourceId);
       if (!mounted || generation != _requestGeneration) return;
-      setState(() => _price = result);
+      setState(() => _symbols = symbols);
     } catch (error) {
       if (!mounted || generation != _requestGeneration) return;
-      setState(() => _error = error.toString());
+      setState(() => _sourceError = error.toString());
     } finally {
       if (mounted && generation == _requestGeneration) {
-        setState(() => _loading = false);
+        setState(() => _loadingSymbols = false);
       }
     }
   }
 
-  Widget _buildSourceCard(MarketPriceProvider provider, ThemeData theme) {
-    final id = provider.id;
-    final enabled = _enabledSourceIds.contains(id);
-    final symbols = _sourceSymbols[id] ?? const <String>[];
-    final error = _sourceErrors[id];
-    final loading = _loadingSources.contains(id);
+  void _selectSource(String sourceId) {
+    if (sourceId == _sourceId) return;
+    setState(() {
+      _sourceId = sourceId;
+      _symbols = const [];
+      _sourceError = null;
+      _priceRequests.clear();
+    });
+    _loadSourceSymbols();
+  }
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+  Future<MarketPrice> _priceFor(String symbol) {
+    return _priceRequests.putIfAbsent(
+      symbol,
+      () => _provider.fetchPrice(symbol),
+    );
+  }
+
+  void _refreshPrices() {
+    if (_symbols.isEmpty || _refreshingPrices) return;
+    setState(() {
+      _refreshingPrices = true;
+      _priceRequests.clear();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _refreshingPrices = false);
+    });
+  }
+
+  Widget _sourceSelector() {
+    return SizedBox(
+      height: 46,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _providers.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final provider = _providers[index];
+          return ChoiceChip(
+            label: Text(provider.displayName),
+            selected: provider.id == _sourceId,
+            onSelected: (_) => _selectSource(provider.id),
+          );
+        },
+      ),
+    );
+  }
+
+  String _displayValue(dynamic value) {
+    if (value == null) return '—';
+    if (value is Map || value is List) return value.toString();
+    return value.toString();
+  }
+
+  String _labelFor(String key) {
+    const labels = <String, String>{
+      'lastPrice': 'قیمت آخر',
+      'lastPr': 'قیمت آخر',
+      'price': 'قیمت',
+      'markPrice': 'قیمت مارک',
+      'indexPrice': 'قیمت شاخص',
+      'priceChangePercent': 'تغییر ۲۴ساعته٪',
+      'price24hPcnt': 'تغییر ۲۴ساعته',
+      'volume': 'حجم',
+      'volume24h': 'حجم ۲۴ساعته',
+      'quoteVolume': 'ارزش معاملات',
+      'turnover24h': 'ارزش معاملات ۲۴ساعته',
+      'highPrice': 'بیشترین',
+      'lowPrice': 'کمترین',
+      'openPrice': 'قیمت بازشدن',
+      'fundingRate': 'فاندینگ',
+      'openInterest': 'موقعیت‌های باز',
+      'bid1Price': 'بهترین خرید',
+      'ask1Price': 'بهترین فروش',
+      'mid': 'قیمت میانی',
+      'dayDiffPercent': 'تغییر روزانه٪',
+    };
+    return labels[key] ?? key;
+  }
+
+  Widget _detailCell(String label, String value, ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 18),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelSmall),
+          const SizedBox(height: 3),
+          Text(value, style: theme.textTheme.bodySmall,
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTickerRow(String symbol, ThemeData theme) {
+    return FutureBuilder<MarketPrice>(
+      future: _priceFor(symbol),
+      builder: (context, snapshot) {
+        final price = snapshot.data;
+        final details = price?.details ?? const <String, dynamic>{};
+        return Card(
+          margin: const EdgeInsets.only(bottom: 6),
+          child: SizedBox(
+            height: 76,
+            child: Row(
               children: [
-                Checkbox(
-                  value: enabled,
-                  onChanged: (value) => _toggleSource(id, value ?? false),
-                ),
-                Expanded(
-                  child: Text(provider.displayName,
-                      style: theme.textTheme.titleSmall),
-                ),
-                if (enabled)
-                  IconButton(
-                    tooltip: 'دریافت دوباره نمادها',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: loading ? null : () => _loadSourceSymbols(id),
-                    icon: const Icon(Icons.refresh, size: 19),
+                SizedBox(
+                  width: 112,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(symbol, style: theme.textTheme.titleSmall,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 4),
+                        if (snapshot.connectionState == ConnectionState.waiting)
+                          const SizedBox(
+                            width: 54,
+                            child: LinearProgressIndicator(minHeight: 2),
+                          )
+                        else if (snapshot.hasError)
+                          Text('خطا', style: TextStyle(
+                            color: theme.colorScheme.error, fontSize: 11,
+                          ))
+                        else
+                          Text(price?.price.toString() ?? '—',
+                              style: theme.textTheme.bodySmall,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ],
+                    ),
                   ),
-                Text(
-                  enabled ? '${symbols.length} نماد' : 'غیرفعال',
-                  style: theme.textTheme.bodySmall,
+                ),
+                const VerticalDivider(width: 1, indent: 10, endIndent: 10),
+                Expanded(
+                  child: snapshot.hasError
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(snapshot.error.toString(),
+                              maxLines: 2, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: theme.colorScheme.error, fontSize: 11,
+                              )),
+                        )
+                      : SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _detailCell('۱ساعت٪',
+                                  price?.changePercent1h?.toString() ?? '—', theme),
+                              _detailCell('۴ساعت٪',
+                                  price?.changePercent4h?.toString() ?? '—', theme),
+                              _detailCell('۱۲ساعت٪',
+                                  price?.changePercent12h?.toString() ?? '—', theme),
+                              _detailCell('۲۴ساعت٪',
+                                  price?.changePercent24h?.toString() ??
+                                      price?.changePercent?.toString() ?? '—', theme),
+                              _detailCell('نوع بازار', price?.marketType ?? '—', theme),
+                              ...details.entries.map((entry) => _detailCell(
+                                    _labelFor(entry.key),
+                                    _displayValue(entry.value),
+                                    theme,
+                                  )),
+                              _detailCell('زمان دریافت',
+                                  price?.timestamp.toLocal().toString() ?? '—', theme),
+                            ],
+                          ),
+                        ),
                 ),
               ],
             ),
-            if (enabled) ...[
-              if (loading && symbols.isEmpty)
-                const LinearProgressIndicator(minHeight: 2)
-              else if (error != null && symbols.isEmpty)
-                Text(error,
-                    style: TextStyle(color: theme.colorScheme.error)),
-              if (symbols.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  child: SelectableText(
-                    symbols.join('  •  '),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-              if (error != null && symbols.isNotEmpty)
-                Text('خطای به‌روزرسانی فهرست: $error',
-                    style: TextStyle(
-                        color: theme.colorScheme.error,
-                        fontSize: 11)),
-            ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final providers = MarketDataRegistry.priceProviders;
-    return ListView(
-      padding: const EdgeInsets.all(12),
+    final visibleSymbols = _visibleSymbols;
+    return Column(
       children: [
-        Row(
-          children: [
-            IconButton.filledTonal(
-              tooltip: 'به‌روزرسانی قیمت',
-              visualDensity: VisualDensity.compact,
-              onPressed: _loading ? null : _refresh,
-              icon: const Icon(Icons.refresh, size: 20),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 76,
-              child: TextField(
-                controller: _refreshValueController,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(
-                  labelText: 'فاصله',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 8, vertical: 10,
-                  ),
-                ),
-                onSubmitted: (_) => _applyRefreshSettings(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Row(
+            children: [
+              IconButton.filledTonal(
+                tooltip: 'به‌روزرسانی قیمت‌ها',
+                visualDensity: VisualDensity.compact,
+                onPressed: _refreshingPrices ? null : _refreshPrices,
+                icon: const Icon(Icons.refresh, size: 20),
               ),
-            ),
-            const SizedBox(width: 6),
-            SizedBox(
-              width: 68,
-              child: DropdownButtonFormField<String>(
-                value: _refreshUnit,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 8, vertical: 10,
-                  ),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 's', child: Text('s')),
-                  DropdownMenuItem(value: 'm', child: Text('m')),
-                ],
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() => _refreshUnit = value);
-                  _applyRefreshSettings();
-                },
-              ),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: 'اعمال فاصله به‌روزرسانی',
-              visualDensity: VisualDensity.compact,
-              onPressed: _applyRefreshSettings,
-              icon: const Icon(Icons.check, size: 20),
-            ),
-            const Spacer(),
-            if (_loading)
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _symbolController,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            labelText: 'نماد بازار',
-            hintText: 'BTCUSDT',
-            border: const OutlineInputBorder(),
-            isDense: true,
-            suffixIcon: IconButton(
-              tooltip: 'اعمال نماد',
-              onPressed: _refresh,
-              icon: const Icon(Icons.check),
-            ),
-          ),
-          onSubmitted: (_) => _refresh(),
-        ),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          value: _sourceId,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'منبع قیمت نمایشی',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-          items: providers
-              .map((provider) => DropdownMenuItem(
-                    value: provider.id,
-                    child: Text(provider.displayName),
-                  ))
-              .toList(),
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() {
-              _sourceId = value;
-              _price = null;
-              _error = null;
-              _requestGeneration++;
-              _loading = false;
-            });
-            _refresh();
-          },
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('قیمت لحظه‌ای', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 10),
-                if (_loading && _price == null)
-                  const LinearProgressIndicator()
-                else if (_error != null && _price == null)
-                  Text(_error!,
-                      style: TextStyle(color: theme.colorScheme.error))
-                else
-                  Text(
-                    _price == null ? '—' : _price!.price.toString(),
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 68,
+                child: TextField(
+                  controller: _refreshValueController,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  decoration: const InputDecoration(
+                    labelText: 'فاصله',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 6, vertical: 10,
                     ),
                   ),
-                if (_price != null) ...[
-                  const SizedBox(height: 8),
-                  Text('نماد: ${_price!.symbol}'),
-                  Text('منبع: ${_provider.displayName}'),
-                  Text('نوع بازار: ${_price!.marketType}'),
-                  Text('آخرین دریافت: ${_price!.timestamp.toLocal()}',
-                      style: theme.textTheme.bodySmall),
-                ],
-                if (_error != null && _price != null) ...[
-                  const SizedBox(height: 8),
-                  Text('خطای دریافت جدید: $_error',
-                      style: TextStyle(color: theme.colorScheme.error)),
-                ],
-              ],
-            ),
+                  onSubmitted: (_) => _applyRefreshSettings(),
+                ),
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 64,
+                child: DropdownButtonFormField<String>(
+                  value: _refreshUnit,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 6, vertical: 10,
+                    ),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 's', child: Text('ثانیه')),
+                    DropdownMenuItem(value: 'm', child: Text('دقیقه')),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _refreshUnit = value);
+                    _applyRefreshSettings();
+                  },
+                ),
+              ),
+              IconButton(
+                tooltip: 'اعمال فاصله',
+                visualDensity: VisualDensity.compact,
+                onPressed: _applyRefreshSettings,
+                icon: const Icon(Icons.check, size: 20),
+              ),
+              const Spacer(),
+              Text('\${visibleSymbols.length} نماد',
+                  style: theme.textTheme.bodySmall),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        Text('منابع و نمادهای معاملاتی',
-            style: theme.textTheme.titleMedium),
-        const SizedBox(height: 6),
-        ...providers.map((provider) => _buildSourceCard(provider, theme)),
-        Text(
-          'نمادها از فهرست ابزارهای معاملاتی منتشرشده توسط هر منبع دریافت می‌شوند. فهرست نمادها با دریافت قیمت مستقل است.',
-          style: theme.textTheme.bodySmall,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: TextField(
+            controller: _searchController,
+            decoration: InputDecoration(
+              hintText: 'جست‌وجوی نماد',
+              prefixIcon: const Icon(Icons.search),
+              isDense: true,
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                tooltip: 'پاک‌کردن جست‌وجو',
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() {});
+                },
+                icon: const Icon(Icons.close),
+              ),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: _sourceSelector(),
+        ),
+        if (_loadingSymbols)
+          const LinearProgressIndicator(minHeight: 2)
+        else if (_sourceError != null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(_sourceError!,
+                style: TextStyle(color: theme.colorScheme.error)),
+          )
+        else if (_symbols.isEmpty)
+          const Expanded(child: Center(child: Text('نمادی برای این منبع دریافت نشد.')))
+        else
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                _refreshPrices();
+                await _loadSourceSymbols();
+              },
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+                itemCount: visibleSymbols.length,
+                itemBuilder: (context, index) =>
+                    _buildTickerRow(visibleSymbols[index], theme),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              'داده‌های اختصاصی هر منبع در ادامه اطلاعات همان نماد نمایش داده می‌شوند؛ فیلدهای پشتیبانی‌نشده با خط تیره مشخص‌اند.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
         ),
       ],
     );
