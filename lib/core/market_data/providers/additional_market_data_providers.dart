@@ -360,33 +360,61 @@ class BiQuoteCandleProvider extends _HttpMarketAdapter
 }
 
 class BybitLinearPriceProvider extends _HttpMarketAdapter
-    implements MarketPriceProvider {
+    implements MarketBulkPriceProvider {
   @override
   String get id => 'bybit_linear';
   @override
   String get displayName => 'Bybit USDT Perpetual';
 
+  MarketPrice _toMarketPrice(Map<String, dynamic> item) {
+    final symbol = normalize(item['symbol']?.toString() ?? '');
+    final rawChange = double.tryParse(item['price24hPcnt']?.toString() ?? '');
+    final change24h = rawChange == null ? null : rawChange * 100;
+    return MarketPrice(
+      symbol: symbol,
+      price: number(item['lastPrice'], 'price'),
+      source: id,
+      marketType: 'usdt_perpetual',
+      timestamp: DateTime.now().toUtc(),
+      changePercent: change24h,
+      changePercent24h: change24h,
+      details: item,
+    );
+  }
+
   @override
   Future<MarketPrice> fetchPrice(String symbol) async {
-    final s = normalize(symbol);
-    final data = await getJson(Uri.https('api.bybit.com', '/v5/market/tickers',
-        {'category': 'linear', 'symbol': s}));
-    if (data is! Map || data['retCode']?.toString() != '0') {
-      throw FormatException('Bybit ticker error: ${data is Map ? data['retMsg'] : 'invalid response'}');
+    final normalized = normalize(symbol);
+    final prices = await fetchPrices({normalized});
+    final price = prices[normalized];
+    if (price == null) {
+      throw StateError('Bybit ticker unavailable for $normalized');
     }
-    final list = data['result']?['list'];
-    if (list is! List || list.isEmpty || list.first is! Map) {
-      throw const FormatException('Bybit ticker is unavailable for this symbol');
+    return price;
+  }
+
+  @override
+  Future<Map<String, MarketPrice>> fetchPrices(Set<String> symbols) async {
+    final requested = symbols.map(normalize).where((s) => s.isNotEmpty).toSet();
+    if (requested.isEmpty) return <String, MarketPrice>{};
+    final data = await getJson(Uri.https(
+      'api.bybit.com',
+      '/v5/market/tickers',
+      {'category': 'linear'},
+    ));
+    if (data is! Map || data['retCode']?.toString() != '0' ||
+        data['result'] is! Map || data['result']['list'] is! List) {
+      throw FormatException(
+        'Bybit ticker error: ${data is Map ? data['retMsg'] : 'invalid response'}',
+      );
     }
-    final item = list.first as Map;
-    // Bybit publishes a 24h percentage. prevPrice1h is a reference price,
-    // not a percentage, so it is intentionally not displayed as 1h change.
-    final change24h = double.tryParse(item['price24hPcnt']?.toString() ?? '');
-    return MarketPrice(symbol: s, price: number(item['lastPrice'], 'price'),
-      source: id, marketType: 'usdt_perpetual', timestamp: DateTime.now().toUtc(),
-      changePercent: change24h == null ? null : change24h * 100,
-      changePercent24h: change24h == null ? null : change24h * 100,
-      details:Map<String, dynamic>.from(item));
+    final result = <String, MarketPrice>{};
+    for (final row in (data['result']['list'] as List).whereType<Map>()) {
+      final item = Map<String, dynamic>.from(row);
+      final symbol = normalize(item['symbol']?.toString() ?? '');
+      if (requested.contains(symbol)) result[symbol] = _toMarketPrice(item);
+    }
+    return result;
   }
 }
 
