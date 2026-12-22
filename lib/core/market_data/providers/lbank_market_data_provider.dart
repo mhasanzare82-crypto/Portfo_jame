@@ -7,22 +7,17 @@ import '../market_data_provider.dart';
 
 /// Adapts the existing LBank Futures services to the shared market-data model.
 /// The legacy trading price service remains untouched.
-class LBankPriceProvider implements MarketPriceProvider {
+class LBankPriceProvider implements MarketBulkPriceProvider {
   @override
   String get id => 'lbank_futures';
 
   @override
   String get displayName => 'LBank Futures';
 
-  @override
-  Future<MarketPrice> fetchPrice(String symbol) async {
-    final normalized = symbol.trim().toUpperCase();
-    final detailsBySymbol =
-        await LBankService.fetchMarketDetailsForSymbols({normalized});
-    final details = detailsBySymbol[normalized];
-    if (details == null) {
-      throw StateError('اطلاعات $normalized از LBank دریافت نشد.');
-    }
+  MarketPrice _toMarketPrice(
+    String normalized,
+    Map<String, dynamic> details,
+  ) {
     final rawPrice = details['lastPrice'] ??
         details['last'] ??
         details['price'] ??
@@ -31,10 +26,6 @@ class LBankPriceProvider implements MarketPriceProvider {
     if (value == null || !value.isFinite || value <= 0) {
       throw StateError('قیمت معتبر $normalized از LBank دریافت نشد.');
     }
-
-    // LBank's public contract marketData endpoint reports 24h open,
-    // high/low, mark price, funding rate, volume and turnover.
-    // Calculate the 24h change only from its actual last/open prices.
     final openPrice = double.tryParse(details['openPrice']?.toString() ?? '');
     final change24h = openPrice != null && openPrice > 0
         ? ((value / openPrice) - 1) * 100
@@ -49,6 +40,24 @@ class LBankPriceProvider implements MarketPriceProvider {
       changePercent24h: change24h,
       details: details,
     );
+  }
+
+  @override
+  Future<MarketPrice> fetchPrice(String symbol) async {
+    final normalized = symbol.trim().toUpperCase();
+    final prices = await fetchPrices({normalized});
+    final price = prices[normalized];
+    if (price == null) {
+      throw StateError('قیمت $normalized از LBank دریافت نشد.');
+    }
+    return price;
+  }
+
+  @override
+  Future<Map<String, MarketPrice>> fetchPrices(Set<String> symbols) async {
+    final details = await LBankService.fetchMarketDetailsForSymbols(symbols);
+    return details.map((symbol, payload) =>
+        MapEntry(symbol, _toMarketPrice(symbol, payload)));
   }
 }
 
