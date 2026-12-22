@@ -454,7 +454,7 @@ class BybitLinearCandleProvider extends _HttpMarketAdapter
 }
 
 class OkxSwapPriceProvider extends _HttpMarketAdapter
-    implements MarketPriceProvider {
+    implements MarketBulkPriceProvider {
   @override
   String get id => 'okx_swap';
   @override
@@ -469,18 +469,47 @@ class OkxSwapPriceProvider extends _HttpMarketAdapter
     return '${s.substring(0, s.length - 4)}-USDT-SWAP';
   }
 
+  MarketPrice _toMarketPrice(Map<String, dynamic> item) {
+    final symbol = normalize(item['instId']?.toString() ?? '');
+    return MarketPrice(
+      symbol: symbol,
+      price: number(item['last'], 'price'),
+      source: id,
+      marketType: 'usdt_swap',
+      timestamp: DateTime.now().toUtc(),
+      details: item,
+    );
+  }
+
   @override
   Future<MarketPrice> fetchPrice(String symbol) async {
-    final s = normalize(symbol);
-    final inst = instrument(s);
-    final data = await getJson(Uri.https('www.okx.com', '/api/v5/market/ticker', {'instId':inst}));
+    final normalized = instrument(symbol);
+    final prices = await fetchPrices({normalized});
+    final price = prices[normalized];
+    if (price == null) throw StateError('OKX ticker unavailable for $normalized');
+    return price;
+  }
+
+  @override
+  Future<Map<String, MarketPrice>> fetchPrices(Set<String> symbols) async {
+    final requested = symbols.map(instrument).toSet();
+    if (requested.isEmpty) return <String, MarketPrice>{};
+    final data = await getJson(Uri.https(
+      'www.okx.com',
+      '/api/v5/market/tickers',
+      {'instType': 'SWAP'},
+    ));
     final rows = data is Map ? data['data'] : null;
-    if (data is! Map || data['code']?.toString() != '0' || rows is! List || rows.isEmpty) {
-      throw const FormatException('OKX ticker unavailable');
+    if (data is! Map || data['code']?.toString() != '0' || rows is! List) {
+      throw const FormatException('OKX bulk tickers unavailable');
     }
-    return MarketPrice(symbol:s, price:number(rows.first['last'],'price'),
-      source:id, marketType:'usdt_swap', timestamp:DateTime.now().toUtc(),
-      details:Map<String, dynamic>.from(rows.first));
+    final result = <String, MarketPrice>{};
+    for (final row in rows.whereType<Map>()) {
+      final item = Map<String, dynamic>.from(row);
+      final symbol = normalize(item['instId']?.toString() ?? '');
+      if (requested.contains(symbol)) result[symbol] = _toMarketPrice(item);
+    }
+    return result;
   }
 }
 
