@@ -5,44 +5,74 @@ import 'package:http/http.dart' as http;
 import '../market_data_models.dart';
 import '../market_data_provider.dart';
 
-class BinanceFuturesPriceProvider implements MarketPriceProvider {
+class BinanceFuturesPriceProvider implements MarketBulkPriceProvider {
   @override
   String get id => 'binance_usdt_futures';
 
   @override
   String get displayName => 'Binance USDⓈ-M Futures';
 
-  @override
-  Future<MarketPrice> fetchPrice(String symbol) async {
-    final normalized = symbol.trim().toUpperCase();
-    final uri = Uri.https('fapi.binance.com', '/fapi/v1/ticker/24hr', {
-      'symbol': normalized,
-    });
-    final response = await http.get(uri, headers: {
-      'Accept': 'application/json',
-    }).timeout(const Duration(seconds: 12));
-
-    if (response.statusCode != 200) {
-      throw Exception('Binance Futures HTTP ' + response.statusCode.toString());
-    }
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map || decoded['symbol']?.toString() != normalized) {
+  MarketPrice _toMarketPrice(Map<String, dynamic> row) {
+    final symbol = row['symbol']?.toString().toUpperCase() ?? '';
+    final price = double.tryParse(row['lastPrice']?.toString() ?? '');
+    if (symbol.isEmpty || price == null || !price.isFinite || price <= 0) {
       throw const FormatException('پاسخ قیمت Binance معتبر نیست.');
     }
-    final price = double.tryParse(decoded['lastPrice']?.toString() ?? '');
-    if (price == null || price <= 0) {
-      throw const FormatException('قیمت معتبر از Binance دریافت نشد.');
-    }
+    final change = double.tryParse(
+      row['priceChangePercent']?.toString() ?? '',
+    );
     return MarketPrice(
-      symbol: normalized,
+      symbol: symbol,
       price: price,
       source: id,
       marketType: 'usdt_perpetual',
       timestamp: DateTime.now().toUtc(),
-      changePercent: double.tryParse(decoded['priceChangePercent']?.toString() ?? ''),
-      changePercent24h: double.tryParse(decoded['priceChangePercent']?.toString() ?? ''),
-      details: Map<String, dynamic>.from(decoded),
+      changePercent: change,
+      changePercent24h: change,
+      details: row,
     );
+  }
+
+  @override
+  Future<MarketPrice> fetchPrice(String symbol) async {
+    final prices = await fetchPrices({symbol.trim().toUpperCase()});
+    final result = prices[symbol.trim().toUpperCase()];
+    if (result == null) {
+      throw StateError('قیمت ${symbol.toUpperCase()} از Binance دریافت نشد.');
+    }
+    return result;
+  }
+
+  @override
+  Future<Map<String, MarketPrice>> fetchPrices(Set<String> symbols) async {
+    final requested = symbols
+        .map((symbol) => symbol.trim().toUpperCase())
+        .where((symbol) => symbol.isNotEmpty)
+        .toSet();
+    if (requested.isEmpty) return <String, MarketPrice>{};
+
+    // Binance returns the full 24h ticker set in a single request when the
+    // symbol parameter is omitted. Filter locally to the selected instruments.
+    final uri = Uri.https('fapi.binance.com', '/fapi/v1/ticker/24hr');
+    final response = await http.get(uri, headers: const {
+      'Accept': 'application/json',
+    }).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw Exception('Binance Futures HTTP ${response.statusCode}');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List) {
+      throw const FormatException('ساختار پاسخ گروهی Binance معتبر نیست.');
+    }
+
+    final result = <String, MarketPrice>{};
+    for (final row in decoded.whereType<Map>()) {
+      final symbol = row['symbol']?.toString().toUpperCase() ?? '';
+      if (requested.contains(symbol)) {
+        result[symbol] = _toMarketPrice(Map<String, dynamic>.from(row));
+      }
+    }
+    return result;
   }
 }
 
