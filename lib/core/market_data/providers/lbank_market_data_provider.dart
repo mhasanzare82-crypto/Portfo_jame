@@ -32,20 +32,21 @@ class LBankPriceProvider implements MarketPriceProvider {
       throw StateError('قیمت معتبر $normalized از LBank دریافت نشد.');
     }
 
-    // Preserve the exchange payload exactly. Only populate a percentage
-    // when LBank actually includes a 24-hour change field.
-    final rawChange = details['priceChangePercent'] ??
-        details['change24h'] ??
-        details['priceChgPct'];
-    final change = double.tryParse(rawChange?.toString() ?? '');
+    // LBank's public contract marketData endpoint reports 24h open,
+    // high/low, mark price, funding rate, volume and turnover.
+    // Calculate the 24h change only from its actual last/open prices.
+    final openPrice = double.tryParse(details['openPrice']?.toString() ?? '');
+    final change24h = openPrice != null && openPrice > 0
+        ? ((value / openPrice) - 1) * 100
+        : null;
     return MarketPrice(
       symbol: normalized,
       price: value,
       source: id,
       marketType: 'linear_futures',
       timestamp: DateTime.now().toUtc(),
-      changePercent: change,
-      changePercent24h: change,
+      changePercent: change24h,
+      changePercent24h: change24h,
       details: details,
     );
   }
