@@ -74,6 +74,43 @@ class LBankService {
     return prices;
   }
 
+  /// Returns complete public ticker objects with one request for all symbols.
+  static Future<Map<String, Map<String, dynamic>>> fetchMarketDetailsForSymbols(
+    Set<String> symbols,
+  ) async {
+    final requested = symbols
+        .map((symbol) => symbol.trim().toUpperCase())
+        .where((symbol) => symbol.isNotEmpty)
+        .toSet();
+    if (requested.isEmpty) return <String, Map<String, dynamic>>{};
+
+    final uri = Uri.parse(_url).replace(
+      queryParameters: {'productGroup': 'SwapU'},
+    );
+    final response = await http
+        .get(uri, headers: {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw Exception('LBank HTTP ${response.statusCode}');
+    }
+
+    final decoded = jsonDecode(response.body);
+    final result = <String, Map<String, dynamic>>{};
+    for (final symbol in requested) {
+      Map<String, dynamic>? item;
+      if (decoded is List) {
+        item = _findSymbol(decoded, symbol);
+      } else if (decoded is Map) {
+        item = _findSymbolAnywhere(
+          Map<String, dynamic>.from(decoded),
+          symbol,
+        );
+      }
+      if (item != null) result[symbol] = Map<String, dynamic>.from(item);
+    }
+    return result;
+  }
+
   Future<void> connect([
     String symbol = 'GOLDUSDT',
   ]) async {
