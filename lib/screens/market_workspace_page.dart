@@ -242,8 +242,46 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
 
   String _displayValue(dynamic value) {
     if (value == null) return '—';
-    if (value is Map || value is List) return value.toString();
+    if (value is List) {
+      return value.map((item) => item?.toString() ?? '—').join('، ');
+    }
+    if (value is Map) {
+      return value.entries
+          .map((entry) => '${entry.key}: ${entry.value}')
+          .join('، ');
+    }
     return value.toString();
+  }
+
+  List<MapEntry<String, dynamic>> _flattenDetails(
+    Map<String, dynamic> details,
+  ) {
+    final result = <MapEntry<String, dynamic>>[];
+
+    void visit(String path, dynamic value) {
+      if (value == null) return;
+      if (value is Map) {
+        for (final entry in value.entries) {
+          final key = path.isEmpty
+              ? entry.key.toString()
+              : '$path.${entry.key}';
+          visit(key, entry.value);
+        }
+        return;
+      }
+      if (value is List && value.any((item) => item is Map || item is List)) {
+        for (var index = 0; index < value.length; index++) {
+          visit('$path[$index]', value[index]);
+        }
+        return;
+      }
+      result.add(MapEntry(path, value));
+    }
+
+    for (final entry in details.entries) {
+      visit(entry.key, entry.value);
+    }
+    return result;
   }
 
   String _labelFor(String key) {
@@ -251,7 +289,22 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
       'lastPrice': 'قیمت آخر',
       'lastPr': 'قیمت آخر',
       'price': 'قیمت',
+      'markedPrice': 'قیمت مارک',
       'markPrice': 'قیمت مارک',
+      'highestPrice': 'بیشترین قیمت ۲۴ساعت',
+      'lowestPrice': 'کمترین قیمت ۲۴ساعت',
+      'openPrice': 'قیمت آغاز ۲۴ساعت',
+      'prePositionFeeRate': 'نرخ فاندینگ',
+      'turnover': 'ارزش معاملات ۲۴ساعت',
+      'symbolName': 'نام دارایی',
+      'baseCurrency': 'ارز پایه',
+      'priceCurrency': 'ارز قیمت‌گذاری',
+      'clearCurrency': 'ارز تسویه',
+      'priceTick': 'حداقل تغییر قیمت',
+      'volumeTick': 'حداقل تغییر حجم',
+      'defaultLeverage': 'اهرم پیش‌فرض',
+      'minOrderVolume': 'حداقل حجم سفارش',
+      'maxOrderVolume': 'حداکثر حجم سفارش',
       'indexPrice': 'قیمت شاخص',
       'priceChangePercent': 'تغییر ۲۴ساعته٪',
       'price24hPcnt': 'تغییر ۲۴ساعته',
@@ -353,8 +406,8 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
                                   price?.changePercent24h?.toString() ??
                                       price?.changePercent?.toString() ?? '—', theme),
                               _detailCell('نوع بازار', price?.marketType ?? '—', theme),
-                              ...details.entries.map((entry) => _detailCell(
-                                    _labelFor(entry.key),
+                              ..._flattenDetails(details).map((entry) => _detailCell(
+                                    _labelFor(entry.key.split('.').last),
                                     _displayValue(entry.value),
                                     theme,
                                   )),
