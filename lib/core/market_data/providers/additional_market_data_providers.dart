@@ -134,7 +134,8 @@ class DerivPriceProvider extends _DerivPublicAdapter
             int.parse(times.last.toString()) * 1000, isUtc:true)
         : DateTime.now().toUtc();
     return MarketPrice(symbol:s, price:number(prices.last,'price'),
-      source:id, marketType:'deriv_market', timestamp:timestamp);
+      source:id, marketType:'deriv_market', timestamp:timestamp,
+      details:Map<String, dynamic>.from(data));
   }
 }
 
@@ -225,7 +226,9 @@ class KucoinFuturesPriceProvider extends KucoinFuturesAdapter
     final change24h = rawChange == null ? null : rawChange * 100;
     return MarketPrice(symbol:s, price:number(item['price'],'price'),
       source:id, marketType:'usdt_perpetual', timestamp:DateTime.now().toUtc(),
-      changePercent:change24h, changePercent24h:change24h);
+      changePercent:change24h, changePercent24h:change24h,
+      details:<String, dynamic>{...Map<String, dynamic>.from(item),
+        'contractInfo':contractInfo});
   }
 }
 
@@ -287,7 +290,8 @@ class BiQuotePriceProvider extends _HttpMarketAdapter
     final dayChange = double.tryParse(data['dayDiffPercent']?.toString() ?? '');
     return MarketPrice(symbol:s, price:number(data['mid'],'price'),
       source:id, marketType:'provider_feed', timestamp:time.toUtc(),
-      changePercent: dayChange, changePercent24h: dayChange);
+      changePercent: dayChange, changePercent24h: dayChange,
+      details:Map<String, dynamic>.from(data));
   }
 }
 
@@ -357,7 +361,8 @@ class BybitLinearPriceProvider extends _HttpMarketAdapter
     return MarketPrice(symbol: s, price: number(item['lastPrice'], 'price'),
       source: id, marketType: 'usdt_perpetual', timestamp: DateTime.now().toUtc(),
       changePercent: change24h == null ? null : change24h * 100,
-      changePercent24h: change24h == null ? null : change24h * 100);
+      changePercent24h: change24h == null ? null : change24h * 100,
+      details:Map<String, dynamic>.from(item));
   }
 }
 
@@ -422,7 +427,8 @@ class OkxSwapPriceProvider extends _HttpMarketAdapter
       throw const FormatException('OKX ticker unavailable');
     }
     return MarketPrice(symbol:s, price:number(rows.first['last'],'price'),
-      source:id, marketType:'usdt_swap', timestamp:DateTime.now().toUtc());
+      source:id, marketType:'usdt_swap', timestamp:DateTime.now().toUtc(),
+      details:Map<String, dynamic>.from(rows.first));
   }
 }
 
@@ -487,7 +493,8 @@ class CoinbaseSpotPriceProvider extends _HttpMarketAdapter
       throw const FormatException('Coinbase ticker unavailable for this product');
     }
     return MarketPrice(symbol:s, price:number(data['price'],'price'),
-      source:id, marketType:'spot', timestamp:DateTime.now().toUtc());
+      source:id, marketType:'spot', timestamp:DateTime.now().toUtc(),
+      details:Map<String, dynamic>.from(data));
   }
 }
 
@@ -525,7 +532,8 @@ class KrakenSpotPriceProvider extends _HttpMarketAdapter
       throw const FormatException('Kraken ticker payload is invalid');
     }
     return MarketPrice(symbol:s, price:number(ticker['c'][0],'price'),
-      source:id, marketType:'spot', timestamp:DateTime.now().toUtc());
+      source:id, marketType:'spot', timestamp:DateTime.now().toUtc(),
+      details:Map<String, dynamic>.from(ticker));
   }
 }
 
@@ -664,7 +672,8 @@ class BitgetUsdtPriceProvider extends _HttpMarketAdapter
     final change24h = rawChange == null ? null : rawChange * 100;
     return MarketPrice(symbol:s,price:number(item['lastPr'],'price'),
       source:id,marketType:'usdt_perpetual',timestamp:DateTime.now().toUtc(),
-      changePercent:change24h, changePercent24h:change24h);
+      changePercent:change24h, changePercent24h:change24h,
+      details:Map<String, dynamic>.from(item));
   }
 }
 
