@@ -118,6 +118,8 @@ class CustomManagementPage extends StatelessWidget {
             icon: Icons.candlestick_chart,
             onTap: () => _openPage(context, const TerminalPage()),
           ),
+          _buildItem(
+            context: context,
             title: 'گالری عکس',
             subtitle: 'ساخت موضوع و ذخیره چندین عکس در هر موضوع',
             icon: Icons.photo_library_outlined,
