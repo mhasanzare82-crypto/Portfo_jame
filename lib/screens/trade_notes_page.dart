@@ -661,15 +661,9 @@ class _NewTradePageState extends State<NewTradePage> {
   double? _leverageSliderMax;
   double _leverageSliderValue = 1;
 
-  void _setLeverage(double value) {
-    if (value < 1) value = 1;
-    _leverageController.text = _formatNumber(value);
-    _recalculate();
-  }
-
   void _selectLeverageLimit(double maximum) {
     final current = _toDouble(_leverageController.text);
-    final selected = current.clamp(0.0, maximum).toDouble();
+    final selected = current.clamp(0.0, maximum).roundToDouble();
     setState(() { _leverageSliderMax = maximum; _leverageSliderValue = selected; });
     _leverageController.text = _formatNumber(selected);
     _recalculate();
@@ -679,14 +673,6 @@ class _NewTradePageState extends State<NewTradePage> {
     setState(() => _leverageSliderValue = value);
     _leverageController.text = _formatNumber(value);
     _recalculate();
-  }
-
-  void _changeLeverage(double amount) {
-    final current = _toDouble(_leverageController.text);
-
-    _setLeverage(
-      current + amount,
-    );
   }
 
   // ============================================================
