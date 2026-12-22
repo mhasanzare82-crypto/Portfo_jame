@@ -189,8 +189,11 @@ class DerivCandleProvider extends _DerivPublicAdapter
 class KucoinFuturesAdapter extends _HttpMarketAdapter {
   String contractSymbol(String symbol) {
     final s = normalize(symbol);
+    if (s.endsWith('USDTM') && s.length > 5) return s;
     if (!s.endsWith('USDT') || s.length <= 4) {
-      throw ArgumentError('KuCoin Futures expects a USDT pair such as BTCUSDT');
+      throw ArgumentError(
+        'KuCoin Futures expects BTCUSDT or a native contract id such as XBTUSDTM',
+      );
     }
     var base = s.substring(0, s.length - 4);
     if (base == 'BTC') base = 'XBT';
@@ -199,36 +202,57 @@ class KucoinFuturesAdapter extends _HttpMarketAdapter {
 }
 
 class KucoinFuturesPriceProvider extends KucoinFuturesAdapter
-    implements MarketPriceProvider {
+    implements MarketBulkPriceProvider {
   @override
   String get id => 'kucoin_usdt_futures';
   @override
   String get displayName => 'KuCoin USDT Futures';
 
+  MarketPrice _toMarketPrice(String symbol, Map<String, dynamic> item) {
+    return MarketPrice(
+      symbol: symbol,
+      price: number(item['price'], 'price'),
+      source: id,
+      marketType: 'usdt_perpetual',
+      timestamp: DateTime.now().toUtc(),
+      details: item,
+    );
+  }
+
   @override
   Future<MarketPrice> fetchPrice(String symbol) async {
-    final s = normalize(symbol);
-    final contract = contractSymbol(s);
-    final data = await getJson(Uri.https('api-futures.kucoin.com',
-        '/api/v1/ticker', {'symbol':contract}));
-    final item = data is Map ? data['data'] : null;
-    if (data is! Map || data['code']?.toString() != '200000' ||
-        item is! Map || item['price'] == null) {
-      throw const FormatException('KuCoin Futures ticker unavailable');
+    final normalized = normalize(symbol);
+    final prices = await fetchPrices({normalized});
+    final price = prices[normalized];
+    if (price == null) {
+      throw StateError('KuCoin Futures ticker unavailable for $normalized');
     }
-    // Contract metadata exposes priceChgPct as a decimal ratio for 24h.
-    final contractData = await getJson(Uri.https(
-        'api-futures.kucoin.com', '/api/v1/contracts/$contract'));
-    final contractInfo = contractData is Map ? contractData['data'] : null;
-    final rawChange = contractInfo is Map
-        ? double.tryParse(contractInfo['priceChgPct']?.toString() ?? '')
-        : null;
-    final change24h = rawChange == null ? null : rawChange * 100;
-    return MarketPrice(symbol:s, price:number(item['price'],'price'),
-      source:id, marketType:'usdt_perpetual', timestamp:DateTime.now().toUtc(),
-      changePercent:change24h, changePercent24h:change24h,
-      details:<String, dynamic>{...Map<String, dynamic>.from(item),
-        'contractInfo':contractInfo});
+    return price;
+  }
+
+  @override
+  Future<Map<String, MarketPrice>> fetchPrices(Set<String> symbols) async {
+    final requested = symbols.map(normalize).where((s) => s.isNotEmpty).toSet();
+    if (requested.isEmpty) return <String, MarketPrice>{};
+    final data = await getJson(Uri.https(
+      'api-futures.kucoin.com',
+      '/api/v1/allTickers',
+    ));
+    final rows = data is Map ? data['data'] : null;
+    if (data is! Map || data['code']?.toString() != '200000' || rows is! List) {
+      throw const FormatException('KuCoin Futures allTickers unavailable');
+    }
+    final result = <String, MarketPrice>{};
+    for (final row in rows.whereType<Map>()) {
+      final contract = row['symbol']?.toString().toUpperCase() ?? '';
+      if (requested.contains(contract)) {
+        result[contract] = _toMarketPrice(
+          contract,
+          Map<String, dynamic>.from(row),
+        );
+      }
+    }
+    return result;
   }
 }
 
