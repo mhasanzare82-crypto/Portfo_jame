@@ -126,7 +126,7 @@ class MarketSymbolRegistry {
     }
     return _unique((data['data'] as List).whereType<Map>()
         .where((row) => row['state'] == 'live' && row['settleCcy'] == 'USDT')
-        .map((row) => (row['instId']?.toString() ?? '').replaceAll('-', '')));
+        .map((row) => row['instId']));
   }
 
   static Future<List<String>> _bitget() async {
