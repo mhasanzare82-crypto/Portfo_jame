@@ -119,6 +119,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   String? _sourceError;
   int _requestGeneration = 0;
   final Map<String, Future<MarketPrice>> _priceRequests = {};
+  Future<Map<String, MarketPrice>>? _bulkPriceRequest;
 
   List<MarketPriceProvider> get _providers => MarketDataRegistry.priceProviders;
   MarketPriceProvider get _provider =>
@@ -177,6 +178,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
       _sourceError = null;
       _symbols = const [];
       _priceRequests.clear();
+      _bulkPriceRequest = null;
     });
     try {
       final symbols = await MarketSymbolRegistry.fetch(_sourceId);
@@ -204,9 +206,20 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   }
 
   Future<MarketPrice> _priceFor(String symbol) {
+    final provider = _provider;
+    if (provider is MarketBulkPriceProvider) {
+      _bulkPriceRequest ??= provider.fetchPrices(_symbols.toSet());
+      return _bulkPriceRequest!.then((prices) {
+        final price = prices[symbol];
+        if (price == null) {
+          throw StateError('قیمت $symbol از این منبع دریافت نشد.');
+        }
+        return price;
+      });
+    }
     return _priceRequests.putIfAbsent(
       symbol,
-      () => _provider.fetchPrice(symbol),
+      () => provider.fetchPrice(symbol),
     );
   }
 
@@ -215,6 +228,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     setState(() {
       _refreshingPrices = true;
       _priceRequests.clear();
+      _bulkPriceRequest = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _refreshingPrices = false);
