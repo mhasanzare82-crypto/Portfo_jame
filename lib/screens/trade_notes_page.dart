@@ -1637,31 +1637,43 @@ class _NewTradePageState extends State<NewTradePage> {
       (grouped[title] ??= []).add(item);
     }
 
-    final widgets = <Widget>[];
-    for (final entry in grouped.entries) {
+    return grouped.entries.map((entry) {
       final key = _preTradeCollectionKey(category, entry.key);
       final visible = _preTradeCollectionVisibility[key] ?? true;
-      widgets.add(
-        CheckboxListTile(
-          contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 8),
-          dense: true,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(
-            entry.key,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-          ),
-          value: visible,
-          onChanged: (value) => _setPreTradeCollectionVisibility(
-            key,
-            value ?? false,
+      return Card(
+        margin: const EdgeInsets.only(bottom: 7),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -3, vertical: -3),
+                minVerticalPadding: 0,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(
+                  entry.key,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.text,
+                  ),
+                ),
+                value: visible,
+                onChanged: (value) => _setPreTradeCollectionVisibility(
+                  key,
+                  value ?? false,
+                ),
+              ),
+              if (visible)
+                ...entry.value.map(_buildPreTradeItem),
+            ],
           ),
         ),
       );
-      if (visible) {
-        widgets.addAll(entry.value.map(_buildPreTradeItem));
-      }
-    }
-    return widgets;
+    }).toList();
   }
 
   Widget _buildOptionalSectionToggles() {
@@ -1703,50 +1715,71 @@ class _NewTradePageState extends State<NewTradePage> {
     final required = item['is_required'] == 1;
     final mode = item['display_mode']?.toString() ?? 'box';
     final label = required ? '$title *' : title;
-
     final type = item['item_type']?.toString() ?? '';
     final legacyMode = mode != 'box' && mode != 'choice';
+
     if (mode == 'box' || (legacyMode && type == 'question')) {
       final controller = _preTradeControllers.putIfAbsent(
-          id, () => TextEditingController(text: _preTradeValues[id] ?? ''));
+        id,
+        () => TextEditingController(text: _preTradeValues[id] ?? ''),
+      );
       return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.only(bottom: 5),
         child: TextField(
           controller: controller,
-          maxLines: 3,
+          minLines: 1,
+          maxLines: 1,
+          style: Theme.of(context).textTheme.bodyMedium,
           onChanged: (value) => _preTradeValues[id] = value,
-          decoration: _inputDecoration(label: label),
+          decoration: _inputDecoration(label: label).copyWith(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          ),
         ),
       );
     }
 
     final value = _preTradeValues[id] ?? '';
+    final itemStyle = Theme.of(context).textTheme.bodyMedium;
     if (type == 'question') {
       return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
-          RadioListTile<String>(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: itemStyle),
+            RadioListTile<String>(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text('بله'),
+              visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+              minVerticalPadding: 0,
+              title: Text('بله', style: itemStyle),
               value: 'yes',
               groupValue: value.isEmpty ? null : value,
-              onChanged: (v) => setState(() => _preTradeValues[id] = v ?? '')),
-          RadioListTile<String>(
+              onChanged: (v) => setState(() => _preTradeValues[id] = v ?? ''),
+            ),
+            RadioListTile<String>(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text('خیر'),
+              visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+              minVerticalPadding: 0,
+              title: Text('خیر', style: itemStyle),
               value: 'no',
               groupValue: value.isEmpty ? null : value,
-              onChanged: (v) => setState(() => _preTradeValues[id] = v ?? '')),
-        ]),
+              onChanged: (v) => setState(() => _preTradeValues[id] = v ?? ''),
+            ),
+          ],
+        ),
       );
     }
     return CheckboxListTile(
       contentPadding: EdgeInsets.zero,
+      dense: true,
+      visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+      minVerticalPadding: 0,
       value: value == 'yes',
-      title: Text(label),
+      title: Text(label, style: itemStyle),
       onChanged: (checked) =>
           setState(() => _preTradeValues[id] = checked == true ? 'yes' : ''),
     );
