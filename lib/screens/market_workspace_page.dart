@@ -141,7 +141,8 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   @override
   void initState() {
     super.initState();
-    _loadSourceSymbols();
+    _loadingSymbols = true;
+    Future<void>.microtask(_loadSourceSymbols);
     _restartTimer();
   }
 
