@@ -15,6 +15,7 @@ on:
       - feature/market-prices-chart-workspace
       - feature/market-refresh-controls-source-symbols
       - integration/all-three-features
+      - feature/market-source-selectable-full-ticker-list
       - main
     paths:
       - '.github/workflows/build-apk.yml'
