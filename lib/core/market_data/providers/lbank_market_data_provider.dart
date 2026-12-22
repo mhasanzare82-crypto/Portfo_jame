@@ -17,17 +17,36 @@ class LBankPriceProvider implements MarketPriceProvider {
   @override
   Future<MarketPrice> fetchPrice(String symbol) async {
     final normalized = symbol.trim().toUpperCase();
-    final prices = await LBankService.fetchPricesForSymbols({normalized});
-    final value = prices[normalized];
-    if (value == null || value <= 0) {
-      throw StateError('قیمت $normalized از LBank دریافت نشد.');
+    final detailsBySymbol =
+        await LBankService.fetchMarketDetailsForSymbols({normalized});
+    final details = detailsBySymbol[normalized];
+    if (details == null) {
+      throw StateError('اطلاعات $normalized از LBank دریافت نشد.');
     }
+    final rawPrice = details['lastPrice'] ??
+        details['last'] ??
+        details['price'] ??
+        details['close'];
+    final value = double.tryParse(rawPrice?.toString() ?? '');
+    if (value == null || !value.isFinite || value <= 0) {
+      throw StateError('قیمت معتبر $normalized از LBank دریافت نشد.');
+    }
+
+    // Preserve the exchange payload exactly. Only populate a percentage
+    // when LBank actually includes a 24-hour change field.
+    final rawChange = details['priceChangePercent'] ??
+        details['change24h'] ??
+        details['priceChgPct'];
+    final change = double.tryParse(rawChange?.toString() ?? '');
     return MarketPrice(
       symbol: normalized,
       price: value,
       source: id,
       marketType: 'linear_futures',
       timestamp: DateTime.now().toUtc(),
+      changePercent: change,
+      changePercent24h: change,
+      details: details,
     );
   }
 }
