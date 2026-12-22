@@ -14,6 +14,7 @@ class MarketPrice {
     this.changePercent4h,
     this.changePercent12h,
     this.changePercent24h,
+    this.details = const <String, dynamic>{},
   });
 
   final String symbol;
@@ -28,6 +29,9 @@ class MarketPrice {
   final double? changePercent4h;
   final double? changePercent12h;
   final double? changePercent24h;
+  /// Complete exchange-specific ticker payload where the provider exposes it.
+  /// Values are retained without lossy normalization for the market list.
+  final Map<String, dynamic> details;
 }
 
 class MarketCandle {
