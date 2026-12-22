@@ -679,29 +679,6 @@ class _NewTradePageState extends State<NewTradePage> {
   // قیمت
   // ============================================================
 
-  void _setLivePriceToTradeLevels() {
-    if (_livePrice == null || _livePrice! <= 0) {
-      _showMessage(
-        'قیمت لحظه‌ای هنوز دریافت نشده است.',
-      );
-      return;
-    }
-
-    _entryPreciseValue = _livePrice!;
-    _stopPreciseValue = _livePrice!;
-    _targetPreciseValue = _livePrice!;
-    final value = _formatAssetPrice(_livePrice!);
-    _entryController.text = value;
-    _stopController.text = value;
-    _targetController.text = value;
-
-    _recalculate();
-
-    _showMessage(
-      'قیمت لحظه‌ای در هر سه قیمت ورود، حد ضرر و حد سود قرار گرفت.',
-    );
-  }
-
   void _changePriceByPercent(
     TextEditingController controller,
     double percent,
@@ -2615,16 +2592,16 @@ class _NewTradePageState extends State<NewTradePage> {
             secondaryColor: Colors.amber, secondaryInline: true),
           metricBox('قیمت حد ضرر', stop != null ? _formatAssetPrice(stop) : '-',
             secondary: '${_formatPercent(stopDistancePercent)}%',
-            secondaryColor: AppColors.loss, secondaryInline: true, valueColor: AppColors.loss),
+            secondaryColor: AppColors.loss, secondaryInline: true),
           metricBox('قیمت حد سود', target != null ? _formatAssetPrice(target) : '-',
             secondary: '${_formatPercent(targetDistancePercent)}%',
-            secondaryColor: AppColors.profit, secondaryInline: true, valueColor: AppColors.profit),
+            secondaryColor: AppColors.profit, secondaryInline: true),
         ]),
         const SizedBox(height: 5),
         threeColumns([
           metricBox('درصد لیکویید', '${_formatPercent(liquidationDistancePercent)}%',
             secondary: '${leverage > 0 ? _formatNumber(leverage) : '-'}x',
-            secondaryColor: Colors.amber, secondaryInline: true,
+            secondaryColor: AppColors.secondaryText, secondaryInline: true,
             secondaryOnLeft: true, valueColor: Colors.amber),
           metricBox('ضرر معامله', '${_formatMoney(tradeLoss)} ' + r'$',
             valueColor: AppColors.loss),
