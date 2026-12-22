@@ -471,12 +471,19 @@ class OkxSwapPriceProvider extends _HttpMarketAdapter
 
   MarketPrice _toMarketPrice(Map<String, dynamic> item) {
     final symbol = normalize(item['instId']?.toString() ?? '');
+    final last = number(item['last'], 'price');
+    final open24h = double.tryParse(item['open24h']?.toString() ?? '');
+    final change24h = open24h != null && open24h > 0
+        ? ((last / open24h) - 1) * 100
+        : null;
     return MarketPrice(
       symbol: symbol,
-      price: number(item['last'], 'price'),
+      price: last,
       source: id,
       marketType: 'usdt_swap',
       timestamp: DateTime.now().toUtc(),
+      changePercent: change24h,
+      changePercent24h: change24h,
       details: item,
     );
   }
