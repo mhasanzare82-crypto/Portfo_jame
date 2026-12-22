@@ -219,6 +219,10 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
                 ),
               if (!isLBank) ...[
                 IconButton(
+                    tooltip: 'تازه‌سازی صفحه',
+                    onPressed: controller == null ? null : () => controller.reload(),
+                    icon: const Icon(Icons.refresh)),
+                IconButton(
                     tooltip: 'ویرایش سایت',
                     onPressed: () => _showAddSiteDialog(existing: site),
                     icon: const Icon(Icons.edit_outlined)),
@@ -379,7 +383,13 @@ class _FullScreenSiteState extends State<_FullScreenSite> {
         appBar: AppBar(
           title: Text(widget.name),
           actions: [
-            if (widget.lbankController != null)
+            if (_controller != null)
+              IconButton(
+                tooltip: 'تازه‌سازی صفحه',
+                onPressed: () => _controller!.reload(),
+                icon: const Icon(Icons.refresh),
+              )
+            else if (widget.lbankController != null)
               IconButton(
                 tooltip: 'تازه‌سازی LBank',
                 onPressed: () => widget.lbankController!.reload(),
