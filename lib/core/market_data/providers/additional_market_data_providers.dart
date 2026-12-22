@@ -732,29 +732,57 @@ class KrakenSpotCandleProvider extends _HttpMarketAdapter
 }
 
 class BitgetUsdtPriceProvider extends _HttpMarketAdapter
-    implements MarketPriceProvider {
+    implements MarketBulkPriceProvider {
   @override
   String get id => 'bitget_usdt_futures';
   @override
   String get displayName => 'Bitget USDT Futures';
 
-  @override
-  Future<MarketPrice> fetchPrice(String symbol) async {
-    final s=normalize(symbol);
-    final data=await getJson(Uri.https('api.bitget.com','/api/v2/mix/market/ticker',
-      {'productType':'USDT-FUTURES','symbol':s}));
-    final rows=data is Map ? data['data'] : null;
-    if(data is! Map || data['code']?.toString()!='00000' || rows is! List || rows.isEmpty) {
-      throw const FormatException('Bitget ticker unavailable');
-    }
-    final item=rows.first;
-    // Bitget's change24h is returned as a ratio (e.g. 0.01 = 1%).
+  MarketPrice _toMarketPrice(Map<String, dynamic> item) {
+    final symbol = normalize(item['symbol']?.toString() ?? '');
     final rawChange = double.tryParse(item['change24h']?.toString() ?? '');
     final change24h = rawChange == null ? null : rawChange * 100;
-    return MarketPrice(symbol:s,price:number(item['lastPr'],'price'),
-      source:id,marketType:'usdt_perpetual',timestamp:DateTime.now().toUtc(),
-      changePercent:change24h, changePercent24h:change24h,
-      details:Map<String, dynamic>.from(item));
+    return MarketPrice(
+      symbol: symbol,
+      price: number(item['lastPr'], 'price'),
+      source: id,
+      marketType: 'usdt_perpetual',
+      timestamp: DateTime.now().toUtc(),
+      changePercent: change24h,
+      changePercent24h: change24h,
+      details: item,
+    );
+  }
+
+  @override
+  Future<MarketPrice> fetchPrice(String symbol) async {
+    final normalized = normalize(symbol);
+    final prices = await fetchPrices({normalized});
+    final price = prices[normalized];
+    if (price == null) throw StateError('Bitget ticker unavailable for $normalized');
+    return price;
+  }
+
+  @override
+  Future<Map<String, MarketPrice>> fetchPrices(Set<String> symbols) async {
+    final requested = symbols.map(normalize).where((s) => s.isNotEmpty).toSet();
+    if (requested.isEmpty) return <String, MarketPrice>{};
+    final data = await getJson(Uri.https(
+      'api.bitget.com',
+      '/api/v2/mix/market/tickers',
+      {'productType': 'USDT-FUTURES'},
+    ));
+    final rows = data is Map ? data['data'] : null;
+    if (data is! Map || data['code']?.toString() != '00000' || rows is! List) {
+      throw const FormatException('Bitget bulk tickers unavailable');
+    }
+    final result = <String, MarketPrice>{};
+    for (final row in rows.whereType<Map>()) {
+      final item = Map<String, dynamic>.from(row);
+      final symbol = normalize(item['symbol']?.toString() ?? '');
+      if (requested.contains(symbol)) result[symbol] = _toMarketPrice(item);
+    }
+    return result;
   }
 }
 
