@@ -41,6 +41,7 @@ class BinanceFuturesPriceProvider implements MarketPriceProvider {
       timestamp: DateTime.now().toUtc(),
       changePercent: double.tryParse(decoded['priceChangePercent']?.toString() ?? ''),
       changePercent24h: double.tryParse(decoded['priceChangePercent']?.toString() ?? ''),
+      details: Map<String, dynamic>.from(decoded),
     );
   }
 }
