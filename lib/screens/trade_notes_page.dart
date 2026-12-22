@@ -37,7 +37,6 @@ import 'new_trade_page.dart' as notes_manager;
 import 'quick_websites_page.dart';
 import 'lbank_futures_chart_page.dart';
 import '../widgets/lbank_candlestick_chart.dart';
-import '../widgets/lbank_positions_panel.dart';
 
 class NewTradePage extends StatefulWidget {
   const NewTradePage({
@@ -61,8 +60,6 @@ class _NewTradePageState extends State<NewTradePage> {
 
   final LBankService _lbankService = LBankService();
   final WebViewController _lbankFuturesController = WebViewController();
-  final GlobalKey<LBankPositionsPanelState> _lbankPositionsKey =
-      GlobalKey<LBankPositionsPanelState>();
 
   final ImagePicker _imagePicker = ImagePicker();
   final TradeNoteRepository _tradeNoteRepository = TradeNoteRepository.instance;
@@ -233,6 +230,7 @@ class _NewTradePageState extends State<NewTradePage> {
   DateTime _lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
 
   double? _pendingLivePrice;
+  bool _replaceTradeLevelsWithNextLivePrice = false;
   bool _uiUpdateScheduled = false;
 
   // ============================================================
@@ -400,7 +398,12 @@ class _NewTradePageState extends State<NewTradePage> {
     _minPriceSeen = 0;
     _maxPriceSeen = 0;
     _entryPreciseValue = null;
+    _stopPreciseValue = null;
+    _targetPreciseValue = null;
     _entryController.clear();
+    _stopController.clear();
+    _targetController.clear();
+    _replaceTradeLevelsWithNextLivePrice = true;
     _liquidationPriceController.clear();
     _priceChangePercent = 0;
     if (mounted) setState(() {});
@@ -594,9 +597,18 @@ class _NewTradePageState extends State<NewTradePage> {
 
     _lastUiUpdate = DateTime.now();
 
-    if (_entryController.text.trim().isEmpty) {
+    final formattedPrice = _formatAssetPrice(price);
+    if (_replaceTradeLevelsWithNextLivePrice) {
       _entryPreciseValue = price;
-      _entryController.text = _formatAssetPrice(price);
+      _stopPreciseValue = price;
+      _targetPreciseValue = price;
+      _entryController.text = formattedPrice;
+      _stopController.text = formattedPrice;
+      _targetController.text = formattedPrice;
+      _replaceTradeLevelsWithNextLivePrice = false;
+    } else if (_entryController.text.trim().isEmpty) {
+      _entryPreciseValue = price;
+      _entryController.text = formattedPrice;
     }
 
     _livePrice = price;
@@ -646,12 +658,27 @@ class _NewTradePageState extends State<NewTradePage> {
     );
   }
 
-  void _setLeverage(double value) {
-    if (value < 1) {
-      value = 1;
-    }
+  double? _leverageSliderMax;
+  double _leverageSliderValue = 1;
 
+  void _setLeverage(double value) {
+    if (value < 1) value = 1;
     _leverageController.text = _formatNumber(value);
+    _recalculate();
+  }
+
+  void _selectLeverageLimit(double maximum) {
+    final current = _toDouble(_leverageController.text);
+    final selected = current.clamp(0.0, maximum).toDouble();
+    setState(() { _leverageSliderMax = maximum; _leverageSliderValue = selected; });
+    _leverageController.text = _formatNumber(selected);
+    _recalculate();
+  }
+
+  void _updateLeverageFromSlider(double value) {
+    setState(() => _leverageSliderValue = value);
+    _leverageController.text = _formatNumber(value);
+    _recalculate();
   }
 
   void _changeLeverage(double amount) {
@@ -2479,8 +2506,13 @@ class _NewTradePageState extends State<NewTradePage> {
     final leverage = _toDouble(_leverageController.text);
 
     Widget metricBox(String title, String value, {
-      String? secondary, Color? valueColor,
+      String? secondary, Color? valueColor, Color? secondaryColor,
+      bool secondaryInline = false, bool secondaryOnLeft = false,
     }) {
+      final valueStyle = TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
+        color: valueColor ?? AppColors.text);
+      final secondaryStyle = TextStyle(fontSize: 9, fontWeight: FontWeight.w700,
+        color: secondaryColor ?? AppColors.secondaryText);
       return Container(
         constraints: const BoxConstraints(minHeight: 62),
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
@@ -2491,17 +2523,55 @@ class _NewTradePageState extends State<NewTradePage> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 9, color: AppColors.secondaryText)),
           const SizedBox(height: 5),
-          Text(value, textAlign: TextAlign.center, maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
-              color: valueColor ?? AppColors.text)),
-          if (secondary != null) ...[
+          if (secondaryInline && secondary != null)
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: secondaryOnLeft
+                    ? [
+                        Flexible(child: Text(secondary, maxLines: 1, overflow: TextOverflow.ellipsis, style: secondaryStyle)),
+                        const SizedBox(width: 3),
+                        Flexible(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: valueStyle)),
+                      ]
+                    : [
+                        Flexible(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: valueStyle)),
+                        const SizedBox(width: 3),
+                        Flexible(child: Text(secondary, maxLines: 1, overflow: TextOverflow.ellipsis, style: secondaryStyle)),
+                      ]),
+            )
+          else
+            Text(value, textAlign: TextAlign.center, maxLines: 1,
+              overflow: TextOverflow.ellipsis, style: valueStyle),
+          if (secondary != null && !secondaryInline) ...[
             const SizedBox(height: 3),
             Text(secondary, textAlign: TextAlign.center, maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600,
-                color: AppColors.secondaryText)),
+              overflow: TextOverflow.ellipsis, style: secondaryStyle),
           ],
+        ]),
+      );
+    }
+
+    Widget inputMetricBox(String title, TextEditingController controller, {String? suffix}) {
+      return Container(
+        constraints: const BoxConstraints(minHeight: 62),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+        decoration: BoxDecoration(color: AppColors.boxBackground,
+          borderRadius: BorderRadius.circular(8)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text(title, textAlign: TextAlign.center, maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 9, color: AppColors.secondaryText)),
+          const SizedBox(height: 4),
+          SizedBox(height: 25, child: TextField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+            decoration: InputDecoration(isDense: true, suffixText: suffix,
+              suffixStyle: const TextStyle(fontSize: 8),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(5))),
+          )),
         ]),
       );
     }
@@ -2521,30 +2591,38 @@ class _NewTradePageState extends State<NewTradePage> {
       icon: Icons.calculate_outlined,
       children: [
         threeColumns([
-          metricBox('قیمت لیکویید', _liquidationPrice > 0
-              ? _formatAssetPrice(_liquidationPrice) : '-',
-              secondary: 'فاصله ${_formatPercent(liquidationDistancePercent)}%'),
+          metricBox('قیمت لیکویید', _liquidationPrice > 0 ? _formatAssetPrice(_liquidationPrice) : '-',
+            secondary: '${_formatPercent(liquidationDistancePercent)}%',
+            secondaryColor: Colors.amber, secondaryInline: true),
           metricBox('قیمت حد ضرر', stop != null ? _formatAssetPrice(stop) : '-',
-              secondary: 'فاصله ${_formatPercent(stopDistancePercent)}%',
-              valueColor: AppColors.loss),
+            secondary: '${_formatPercent(stopDistancePercent)}%',
+            secondaryColor: AppColors.loss, secondaryInline: true, valueColor: AppColors.loss),
           metricBox('قیمت حد سود', target != null ? _formatAssetPrice(target) : '-',
-              secondary: 'فاصله ${_formatPercent(targetDistancePercent)}%',
-              valueColor: AppColors.profit),
+            secondary: '${_formatPercent(targetDistancePercent)}%',
+            secondaryColor: AppColors.profit, secondaryInline: true, valueColor: AppColors.profit),
         ]),
         const SizedBox(height: 5),
         threeColumns([
           metricBox('درصد لیکویید', '${_formatPercent(liquidationDistancePercent)}%',
-              secondary: 'اهرم ${leverage > 0 ? _formatNumber(leverage) : '-'}x'),
+            secondary: '${leverage > 0 ? _formatNumber(leverage) : '-'}x',
+            secondaryColor: Colors.amber, secondaryInline: true,
+            secondaryOnLeft: true, valueColor: Colors.amber),
           metricBox('ضرر معامله', '${_formatMoney(tradeLoss)} ' + r'$',
-              valueColor: AppColors.loss),
+            valueColor: AppColors.loss),
           metricBox('سود معامله', '${_formatMoney(tradeProfit)} ' + r'$',
-              valueColor: AppColors.profit),
+            valueColor: AppColors.profit),
         ]),
         const SizedBox(height: 5),
         threeColumns([
           metricBox('حجم معامله', _formatMoney(_volume)),
           metricBox('نسبت ریسک به ریوارد',
-              tradeRr > 0 ? '1:${tradeRr.toStringAsFixed(1)}' : '-'),
+            tradeRr > 0 ? '1:${tradeRr.toStringAsFixed(1)}' : '-'),
+          inputMetricBox('کارمزد', _feeController, suffix: '%'),
+        ]),
+        const SizedBox(height: 5),
+        threeColumns([
+          inputMetricBox('قیمت هر دلار به تومان', _dollarRateController),
+          const SizedBox.shrink(),
           const SizedBox.shrink(),
         ]),
       ],
@@ -2554,6 +2632,40 @@ class _NewTradePageState extends State<NewTradePage> {
 // ============================================================
 // قیمت‌ها و مدیریت معامله
 // ============================================================
+  Widget _buildTradeDirectionButtons() {
+    final isLong = _direction == TradeDirection.long;
+    return Padding(
+      padding: const EdgeInsets.only(top: 7, bottom: 8),
+      child: Row(children: [
+        Expanded(child: FilledButton(
+          onPressed: () {
+            setState(() => _direction = TradeDirection.long);
+            _recalculate();
+          },
+          style: FilledButton.styleFrom(
+            backgroundColor: isLong ? Colors.green.shade700 : Colors.grey.shade700,
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(40),
+          ),
+          child: const Text('BUY'),
+        )),
+        const SizedBox(width: 8),
+        Expanded(child: FilledButton(
+          onPressed: () {
+            setState(() => _direction = TradeDirection.short);
+            _recalculate();
+          },
+          style: FilledButton.styleFrom(
+            backgroundColor: !isLong ? Colors.red.shade700 : Colors.grey.shade700,
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(40),
+          ),
+          child: const Text('SELL'),
+        )),
+      ]),
+    );
+  }
+
   String _formatAssetPrice(double price) {
     return numbers.formatNumber(price,
         decimals: _priceDecimalDigits, trimTrailingZeros: false);
@@ -2993,167 +3105,60 @@ class _NewTradePageState extends State<NewTradePage> {
       title: '',
       icon: Icons.account_balance_wallet_outlined,
       children: [
-        // ============================================================
-        // مارجین - حجم - اهرم
-        // ============================================================
-
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ==================================================
-            // مارجین
-            // ==================================================
-
-            Expanded(
-              child: _compactNumberField(
-                controller: _marginController,
-                label: 'مارجین',
-                englishLabel: 'Margin',
-              ),
-            ),
-
-            const SizedBox(width: 5),
-
-            // ==================================================
-            // حجم
-            // ==================================================
-
-            Expanded(
-              child: _compactNumberField(
-                controller: _volumeController,
-                label: 'حجم',
-                englishLabel: 'Volume',
-                readOnly: true,
-              ),
-            ),
-
-            const SizedBox(width: 5),
-
-            // ==================================================
-            // اهرم
-            // ==================================================
-
-            Expanded(
-              child: _compactNumberField(
-                controller: _leverageController,
-                label: 'اهرم',
-                englishLabel: 'Leverage',
-                suffixText: 'x',
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 10),
-        // ============================================================
-        // دکمه‌های تغییر مارجین و اهرم
-        // ============================================================
-
-        Row(
-          children: [
-            Expanded(
-              child: _compactStepButton(
-                label: '+5',
-                onPressed: () => _changeMargin(5),
-              ),
-            ),
-            const SizedBox(
-              width: 4,
-            ),
-            Expanded(
-              child: _compactStepButton(
-                label: '+10',
-                onPressed: () => _changeMargin(10),
-              ),
-            ),
-            const SizedBox(
-              width: 6,
-            ),
-            const Expanded(
-              child: SizedBox(),
-            ),
-            const SizedBox(
-              width: 4,
-            ),
-            const Expanded(
-              child: SizedBox(),
-            ),
-            const SizedBox(
-              width: 6,
-            ),
-            Expanded(
-              child: _compactStepButton(
-                label: '+5',
-                onPressed: () => _changeLeverage(5),
-              ),
-            ),
-            const SizedBox(
-              width: 4,
-            ),
-            Expanded(
-              child: _compactStepButton(
-                label: '+10',
-                onPressed: () => _changeLeverage(10),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(
-          height: 5,
-        ),
-
-        Row(
-          children: [
-            Expanded(
-              child: _compactStepButton(
-                label: '+100',
-                onPressed: () => _changeMargin(100),
-              ),
-            ),
-            const SizedBox(
-              width: 4,
-            ),
-            Expanded(
-              child: _compactStepButton(
-                label: 'RES',
-                onPressed: () => _setMargin(0),
-              ),
-            ),
-            const SizedBox(
-              width: 6,
-            ),
-            const Expanded(
-              child: SizedBox(),
-            ),
-            const SizedBox(
-              width: 4,
-            ),
-            const Expanded(
-              child: SizedBox(),
-            ),
-            const SizedBox(
-              width: 6,
-            ),
-            Expanded(
-              child: _compactStepButton(
-                label: 'RES',
-                onPressed: () => _setLeverage(1),
-              ),
-            ),
-            const SizedBox(
-              width: 4,
-            ),
-            const Expanded(
-              child: SizedBox(),
-            ),
-          ],
-        ),
-
-        const SizedBox(
-          height: 8,
-        ),
-
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: _compactNumberField(
+            controller: _marginController, label: 'مارجین', englishLabel: 'Margin')),
+          const SizedBox(width: 5),
+          Expanded(child: _compactNumberField(
+            controller: _volumeController, label: 'حجم', englishLabel: 'Volume', readOnly: true)),
+          const SizedBox(width: 5),
+          Expanded(child: _compactNumberField(
+            controller: _leverageController, label: 'اهرم', englishLabel: 'Leverage', suffixText: 'x')),
+        ]),
+        const SizedBox(height: 8),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(children: [
+            Row(children: [
+              Expanded(child: _compactStepButton(label: '+1', onPressed: () => _changeMargin(1))),
+              const SizedBox(width: 4),
+              Expanded(child: _compactStepButton(label: '+2', onPressed: () => _changeMargin(2))),
+            ]),
+            const SizedBox(height: 5),
+            Row(children: [
+              Expanded(child: _compactStepButton(label: '+10', onPressed: () => _changeMargin(10))),
+              const SizedBox(width: 4),
+              Expanded(child: _compactStepButton(label: 'RES', onPressed: () => _setMargin(0))),
+            ]),
+          ])),
+          const SizedBox(width: 8),
+          Expanded(child: Column(children: [
+            Row(children: [
+              Expanded(child: _compactStepButton(label: '50', onPressed: () => _selectLeverageLimit(50))),
+              const SizedBox(width: 4),
+              Expanded(child: _compactStepButton(label: '100', onPressed: () => _selectLeverageLimit(100))),
+            ]),
+            const SizedBox(height: 5),
+            Row(children: [
+              Expanded(child: _compactStepButton(label: '200', onPressed: () => _selectLeverageLimit(200))),
+              const SizedBox(width: 4),
+              Expanded(child: _compactStepButton(label: '500', onPressed: () => _selectLeverageLimit(500))),
+            ]),
+          ])),
+        ]),
+        if (_leverageSliderMax != null) ...[
+          const SizedBox(height: 5),
+          Row(children: [
+            Text('${_formatNumber(_leverageSliderValue)}x',
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+            const SizedBox(width: 8),
+            Expanded(child: Slider(
+              min: 0, max: _leverageSliderMax!, divisions: _leverageSliderMax!.round(),
+              value: _leverageSliderValue.clamp(0.0, _leverageSliderMax!).toDouble(),
+              label: '${_formatNumber(_leverageSliderValue)}x',
+              onChanged: _updateLeverageFromSlider,
+            )),
+          ]),
+        ],
       ],
     );
   }
@@ -3235,10 +3240,6 @@ class _NewTradePageState extends State<NewTradePage> {
     return QuickWebsitesPage(
       embedded: true,
       lbankController: _lbankFuturesController,
-      afterSitesContent: LBankPositionsPanel(
-        key: _lbankPositionsKey,
-        controller: _lbankFuturesController,
-      ),
       lbankContent: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -3249,8 +3250,6 @@ class _NewTradePageState extends State<NewTradePage> {
                 ? 'GOLDUSDT'
                 : _symbolController.text.trim().toUpperCase(),
             controller: _lbankFuturesController,
-            onPageLoaded: () =>
-                _lbankPositionsKey.currentState?.refreshFromHost(),
           ),
         ],
       ),
@@ -4007,7 +4006,7 @@ class _NewTradePageState extends State<NewTradePage> {
 
   Widget _buildTradeTimeSection() {
     return _buildSection(
-      title: 'زمان ثبت معامله (Trade Time)',
+      title: '',
       icon: Icons.schedule_outlined,
       children: [
         InkWell(
@@ -4018,7 +4017,6 @@ class _NewTradePageState extends State<NewTradePage> {
           child: InputDecorator(
             decoration: _inputDecoration(
               label: 'زمان ثبت معامله',
-              englishLabel: 'Trade Time',
               suffixIcon: const Icon(
                 Icons.calendar_today,
               ),
@@ -4026,16 +4024,6 @@ class _NewTradePageState extends State<NewTradePage> {
             child: Text(
               _formatEntryDate(),
             ),
-          ),
-        ),
-        const SizedBox(
-          height: 7,
-        ),
-        Text(
-          'تقویم نمایش: شمسی (Jalali)',
-          style: TextStyle(
-            fontSize: 12,
-            color: AppColors.secondaryText,
           ),
         ),
       ],
@@ -4048,7 +4036,7 @@ class _NewTradePageState extends State<NewTradePage> {
 
   Widget _buildImagesSection() {
     return _buildSection(
-      title: 'تصاویر (Images)',
+      title: '',
       icon: Icons.image_outlined,
       children: [
         OutlinedButton.icon(
@@ -4138,56 +4126,17 @@ class _NewTradePageState extends State<NewTradePage> {
   Widget _buildTopActionRow() {
     return Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _compactNumberField(
-            controller: _dollarRateController,
-            label: 'قیمت هر دلار به تومان',
-            englishLabel: 'USD / Toman',
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: SizedBox(
-              width: 110,
-              height: 34,
-              child: TextField(
-                controller: _feeController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(fontSize: 11),
-                decoration: _inputDecoration(
-                  label: 'کارمزد',
-                  englishLabel: 'Fee',
-                  suffixText: '%',
-                ).copyWith(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  labelStyle: const TextStyle(fontSize: 10),
-                  floatingLabelStyle: const TextStyle(fontSize: 9),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 48,
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _saving ? null : _saveTrade,
-              icon: _saving
-                  ? SizedBox(
-                      width: 19,
-                      height: 19,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.buttonText,
-                      ),
-                    )
-                  : const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'در حال ذخیره...' : 'ثبت معامله'),
-            ),
-          ),
-        ],
+      child: SizedBox(
+        height: 48,
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: _saving ? null : _saveTrade,
+          icon: _saving
+              ? SizedBox(width: 19, height: 19,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.buttonText))
+              : const Icon(Icons.save_outlined),
+          label: Text(_saving ? 'در حال ذخیره...' : 'ثبت معامله'),
+        ),
       ),
     );
   }
@@ -4617,6 +4566,7 @@ class _NewTradePageState extends State<NewTradePage> {
 
                   // ماشین‌حساب معاملاتی
                   _buildTopSummarySection(),
+                  _buildTradeDirectionButtons(),
                   const Divider(height: 22, thickness: 1),
 
                   // قیمت ورود، حد سود و حد ضرر
