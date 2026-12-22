@@ -1562,18 +1562,18 @@ class _NewTradePageState extends State<NewTradePage> {
                 (category != 'questions' && _showChecklistsSection))
               if (sections[category]!.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
                         children: [
-                          Icon(icons[category], size: 20, color: AppColors.button),
-                          const SizedBox(width: 7),
+                          Icon(icons[category], size: 18, color: AppColors.button),
+                          const SizedBox(width: 6),
                           Text(
                             titles[category]!,
                             textAlign: TextAlign.right,
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: AppColors.text),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -1587,7 +1587,7 @@ class _NewTradePageState extends State<NewTradePage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       ..._buildPreTradeCollections(sections[category]!, category),
                     ],
                   ),
