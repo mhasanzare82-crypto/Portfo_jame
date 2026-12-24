@@ -191,7 +191,18 @@ class LBankCategoryMarketApi {
     final combined = pages.join('\n').toUpperCase();
     return liveSymbols.where((symbol) {
       final pattern = RegExp(
-        '(^|[^A-Z0-9])${RegExp.escape(symbol)}([^A-Z0-9]|\\$)',
+        '(^|[^A-Z0-9])${RegExp.escape(symbol)}([^A-Z0-9]|${r'
+      );
+      return pattern.hasMatch(combined);
+    }).toSet();
+  }
+
+  static double? _number(dynamic value) {
+    if (value == null || value.toString().trim().isEmpty) return null;
+    return double.tryParse(value.toString());
+  }
+}
+})',
       );
       return pattern.hasMatch(combined);
     }).toSet();
