@@ -103,75 +103,26 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     }
   }
 
-  String _formatPrice(double? value) {
-    if (value == null) return '—';
-    return value.toStringAsFixed(value >= 100 ? 2 : 6);
-  }
 
-  String _formatPercent(double? ratio) {
-    if (ratio == null) return '—';
-    final percent = ratio * 100;
-    final sign = percent > 0 ? '+' : '';
-    return '$sign${percent.toStringAsFixed(4)}%';
-  }
 
-  Color _changeColor(BuildContext context, double? ratio) {
-    if (ratio == null || ratio == 0) {
-      return Theme.of(context).colorScheme.onSurface;
-    }
-    return ratio > 0 ? Colors.green : Theme.of(context).colorScheme.error;
-  }
 
   Widget _buildQuotesTable(BuildContext context) {
-    final theme = Theme.of(context);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        columnSpacing: 22,
-        horizontalMargin: 12,
-        columns: const [
-          DataColumn(label: Text('دارایی')),
-          DataColumn(label: Text('قیمت'), numeric: true),
-          DataColumn(label: Text('تغییر ۲۴ ساعت'), numeric: true),
-          DataColumn(label: Text('نرخ تأمین مالی'), numeric: true),
-        ],
-        rows: _quotes.map((quote) {
-          return DataRow(
-            cells: [
-              DataCell(
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      quote.name,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      quote.symbol,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              DataCell(Text(_formatPrice(quote.lastPrice))),
-              DataCell(
-                Text(
-                  _formatPercent(quote.change24h),
-                  style: TextStyle(
-                    color: _changeColor(context, quote.change24h),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              DataCell(Text(_formatPercent(quote.fundingRate))),
-            ],
-          );
-        }).toList(),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: OutlinedButton.icon(
+        onPressed: () => _openMarketAssetDetails(
+          context,
+          'Metal',
+          _quotes.map((quote) => _MarketAssetDisplayRow(
+            name: quote.name,
+            symbol: quote.symbol,
+            price: quote.lastPrice,
+            change24h: quote.change24h,
+            fundingRate: quote.fundingRate,
+          )).toList(),
+        ),
+        icon: const Icon(Icons.open_in_new),
+        label: const Text('مشاهده دارایی‌های فلزات'),
       ),
     );
   }
@@ -312,16 +263,7 @@ class _ForexMarketCardState extends State<_ForexMarketCard> {
     }
   }
 
-  String _price(double? value) {
-    if (value == null) return '—';
-    return value.toStringAsFixed(value >= 100 ? 2 : 6);
-  }
 
-  String _percent(double? value) {
-    if (value == null) return '—';
-    final percent = value * 100;
-    return '${percent > 0 ? '+' : ''}${percent.toStringAsFixed(4)}%';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -377,41 +319,22 @@ class _ForexMarketCardState extends State<_ForexMarketCard> {
               ),
             )
           else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columnSpacing: 22,
-                columns: const [
-                  DataColumn(label: Text('جفت‌ارز')),
-                  DataColumn(label: Text('قیمت'), numeric: true),
-                  DataColumn(label: Text('تغییر ۲۴ ساعت'), numeric: true),
-                  DataColumn(label: Text('نرخ تأمین مالی'), numeric: true),
-                ],
-                rows: _assets.map((asset) => DataRow(cells: [
-                  DataCell(
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(asset.name,
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text(asset.symbol, style: theme.textTheme.bodySmall),
-                      ],
-                    ),
-                  ),
-                  DataCell(Text(_price(asset.price))),
-                  DataCell(Text(
-                    _percent(asset.change24h),
-                    style: TextStyle(
-                      color: (asset.change24h ?? 0) > 0
-                          ? Colors.green
-                          : (asset.change24h ?? 0) < 0
-                              ? theme.colorScheme.error
-                              : null,
-                    ),
-                  )),
-                  DataCell(Text(_percent(asset.fundingRate))),
-                ])).toList(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: OutlinedButton.icon(
+                onPressed: () => _openMarketAssetDetails(
+                  context,
+                  'Forex',
+                  _assets.map((asset) => _MarketAssetDisplayRow(
+                    name: asset.name,
+                    symbol: asset.symbol,
+                    price: asset.price,
+                    change24h: asset.change24h,
+                    fundingRate: asset.fundingRate,
+                  )).toList(),
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: Text('مشاهده جفت‌ارزها'),
               ),
             ),
           if (_error != null && _assets.isNotEmpty)
@@ -547,41 +470,22 @@ class _IndicesMarketCardState extends State<_IndicesMarketCard> {
               ),
             )
           else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columnSpacing: 22,
-                columns: const [
-                  DataColumn(label: Text('شاخص')),
-                  DataColumn(label: Text('قیمت'), numeric: true),
-                  DataColumn(label: Text('تغییر ۲۴ ساعت'), numeric: true),
-                  DataColumn(label: Text('نرخ تأمین مالی'), numeric: true),
-                ],
-                rows: _assets.map((asset) => DataRow(cells: [
-                  DataCell(
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(asset.name,
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text(asset.symbol, style: theme.textTheme.bodySmall),
-                      ],
-                    ),
-                  ),
-                  DataCell(Text(_price(asset.price))),
-                  DataCell(Text(
-                    _percent(asset.change24h),
-                    style: TextStyle(
-                      color: (asset.change24h ?? 0) > 0
-                          ? Colors.green
-                          : (asset.change24h ?? 0) < 0
-                              ? theme.colorScheme.error
-                              : null,
-                    ),
-                  )),
-                  DataCell(Text(_percent(asset.fundingRate))),
-                ])).toList(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: OutlinedButton.icon(
+                onPressed: () => _openMarketAssetDetails(
+                  context,
+                  'Indices',
+                  _assets.map((asset) => _MarketAssetDisplayRow(
+                    name: asset.name,
+                    symbol: asset.symbol,
+                    price: asset.price,
+                    change24h: asset.change24h,
+                    fundingRate: asset.fundingRate,
+                  )).toList(),
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: Text('مشاهده شاخص‌ها'),
               ),
             ),
           if (_error != null && _assets.isNotEmpty)
@@ -718,41 +622,22 @@ class _CommoditiesMarketCardState extends State<_CommoditiesMarketCard> {
               ),
             )
           else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columnSpacing: 22,
-                columns: const [
-                  DataColumn(label: Text('کالا')),
-                  DataColumn(label: Text('قیمت'), numeric: true),
-                  DataColumn(label: Text('تغییر ۲۴ ساعت'), numeric: true),
-                  DataColumn(label: Text('نرخ تأمین مالی'), numeric: true),
-                ],
-                rows: _assets.map((asset) => DataRow(cells: [
-                  DataCell(
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(asset.name,
-                            style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text(asset.symbol, style: theme.textTheme.bodySmall),
-                      ],
-                    ),
-                  ),
-                  DataCell(Text(_price(asset.price))),
-                  DataCell(Text(
-                    _percent(asset.change24h),
-                    style: TextStyle(
-                      color: (asset.change24h ?? 0) > 0
-                          ? Colors.green
-                          : (asset.change24h ?? 0) < 0
-                              ? theme.colorScheme.error
-                              : null,
-                    ),
-                  )),
-                  DataCell(Text(_percent(asset.fundingRate))),
-                ])).toList(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: OutlinedButton.icon(
+                onPressed: () => _openMarketAssetDetails(
+                  context,
+                  'Commodities',
+                  _assets.map((asset) => _MarketAssetDisplayRow(
+                    name: asset.name,
+                    symbol: asset.symbol,
+                    price: asset.price,
+                    change24h: asset.change24h,
+                    fundingRate: asset.fundingRate,
+                  )).toList(),
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: Text('مشاهده دارایی‌ها'),
               ),
             ),
           if (_error != null && _assets.isNotEmpty)
@@ -888,50 +773,23 @@ class _StocksMarketCardState extends State<_StocksMarketCard> {
               ),
             )
           else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columnSpacing: 18,
-                columns: const [
-                  DataColumn(label: Text('نماد و شرکت')),
-                  DataColumn(label: Text('قیمت'), numeric: true),
-                  DataColumn(label: Text('تغییر ۲۴ساعت'), numeric: true),
-                  DataColumn(label: Text('Funding'), numeric: true),
-                ],
-                rows: _assets.map((asset) => DataRow(cells: [
-                  DataCell(
-                    SizedBox(
-                      width: 190,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(asset.symbol,
-                              style: const TextStyle(fontWeight: FontWeight.bold)),
-                          Text(asset.name,
-                              maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall),
-                          if (asset.description.isNotEmpty)
-                            Text(asset.description,
-                                maxLines: 2, overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                )),
-                        ],
-                      ),
-                    ),
-                  ),
-                  DataCell(Text(_price(asset.price))),
-                  DataCell(Text(_percent(asset.change24h),
-                      style: TextStyle(
-                        color: (asset.change24h ?? 0) > 0
-                            ? Colors.green
-                            : (asset.change24h ?? 0) < 0
-                                ? theme.colorScheme.error
-                                : null,
-                      ))),
-                  DataCell(Text(_percent(asset.fundingRate))),
-                ])).toList(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: OutlinedButton.icon(
+                onPressed: () => _openMarketAssetDetails(
+                  context,
+                  'Stocks',
+                  _assets.map((asset) => _MarketAssetDisplayRow(
+                    name: asset.name,
+                    symbol: asset.symbol,
+                    price: asset.price,
+                    change24h: asset.change24h,
+                    fundingRate: asset.fundingRate,
+                  description: asset.description,
+                  )).toList(),
+                ),
+                icon: const Icon(Icons.open_in_new),
+                label: Text('مشاهده سهام'),
               ),
             ),
           if (_error != null && _assets.isNotEmpty)
@@ -951,6 +809,128 @@ class _StocksMarketCardState extends State<_StocksMarketCard> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _MarketAssetDisplayRow {
+  const _MarketAssetDisplayRow({
+    required this.name,
+    required this.symbol,
+    required this.price,
+    required this.change24h,
+    required this.fundingRate,
+    this.description = '',
+  });
+
+  final String name;
+  final String symbol;
+  final double? price;
+  final double? change24h;
+  final double? fundingRate;
+  final String description;
+}
+
+void _openMarketAssetDetails(
+  BuildContext context,
+  String title,
+  List<_MarketAssetDisplayRow> assets,
+) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => _MarketAssetDetailsPage(title: title, assets: assets),
+    ),
+  );
+}
+
+class _MarketAssetDetailsPage extends StatelessWidget {
+  const _MarketAssetDetailsPage({
+    required this.title,
+    required this.assets,
+  });
+
+  final String title;
+  final List<_MarketAssetDisplayRow> assets;
+
+  String _price(double? value) {
+    if (value == null) return '—';
+    return value.toStringAsFixed(value >= 100 ? 2 : 6);
+  }
+
+  String _percent(double? value) {
+    if (value == null) return '—';
+    final percent = value * 100;
+    return '${percent > 0 ? '+' : ''}${percent.toStringAsFixed(4)}%';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 16),
+              child: Text('${assets.length} دارایی',
+                  style: theme.textTheme.bodySmall),
+            ),
+          ),
+        ],
+      ),
+      body: assets.isEmpty
+          ? const Center(child: Text('دارایی‌ای برای نمایش وجود ندارد.'))
+          : ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columnSpacing: 22,
+                    columns: const [
+                      DataColumn(label: Text('دارایی')),
+                      DataColumn(label: Text('قیمت'), numeric: true),
+                      DataColumn(label: Text('تغییر ۲۴ ساعت'), numeric: true),
+                      DataColumn(label: Text('نرخ تأمین مالی'), numeric: true),
+                    ],
+                    rows: assets.map((asset) => DataRow(cells: [
+                      DataCell(
+                        SizedBox(
+                          width: asset.description.isEmpty ? 130 : 190,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(asset.name,
+                                  style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text(asset.symbol, style: theme.textTheme.bodySmall),
+                              if (asset.description.isNotEmpty)
+                                Text(asset.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall),
+                            ],
+                          ),
+                        ),
+                      ),
+                      DataCell(Text(_price(asset.price))),
+                      DataCell(Text(
+                        _percent(asset.change24h),
+                        style: TextStyle(
+                          color: (asset.change24h ?? 0) > 0
+                              ? Colors.green
+                              : (asset.change24h ?? 0) < 0
+                                  ? theme.colorScheme.error
+                                  : null,
+                        ),
+                      )),
+                      DataCell(Text(_percent(asset.fundingRate))),
+                    ])).toList(),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

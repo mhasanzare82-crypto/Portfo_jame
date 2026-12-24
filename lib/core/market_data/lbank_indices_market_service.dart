@@ -1,9 +1,7 @@
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 
-/// Discovers index contracts from LBank's official category listing and
-/// joins them to the live public linear-futures ticker feed.
+import 'lbank_category_market_api.dart';
+
 class LBankIndexAsset {
   const LBankIndexAsset({
     required this.symbol,
@@ -27,8 +25,6 @@ class LBankIndicesMarketService {
   final http.Client _client;
   static const _listingUrl =
       'https://www.lbank.com/fa/market/futures/indices';
-  static const _tickersUrl =
-      'https://openapi.lbank.com/api/v3/market/tickers-full';
 
   static const Map<String, String> _names = {
     'NAS100USDT': 'نزدک ۱۰۰',
@@ -46,92 +42,43 @@ class LBankIndicesMarketService {
   };
 
   Future<List<LBankIndexAsset>> fetchAssets() async {
-    final pageResponses = await Future.wait(
-      List.generate(3, (index) {
-        final pageUri = Uri.parse(_listingUrl).replace(
-          queryParameters: index == 0 ? null : {'page': '${index + 1}'},
-        );
-        return _client.get(pageUri, headers: const {
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
-              '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-          'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
-        }).timeout(const Duration(seconds: 20));
-      }),
-    );
-    for (var index = 0; index < pageResponses.length; index++) {
-      if (pageResponses[index].statusCode != 200) {
-        throw Exception('دریافت صفحه ${index + 1} شاخص‌های LBank ناموفق بود '
-            '(HTTP ${pageResponses[index].statusCode}).');
-      }
-    }
-    final tickerResponse = await _client.post(
-      Uri.parse(_tickersUrl),
-      headers: const {'Content-Type': 'application/json'},
-      body: jsonEncode({'category': 'linear'}),
-    ).timeout(const Duration(seconds: 20));
-    if (tickerResponse.statusCode != 200) {
-      throw Exception('دریافت قیمت‌های فیوچرز LBank ناموفق بود '
-          '(HTTP ${tickerResponse.statusCode}).');
-    }
-
-    final tickerJson = jsonDecode(tickerResponse.body);
-    if (tickerJson is! Map || tickerJson['code'] != 200) {
-      throw const FormatException('پاسخ API قیمت‌های LBank معتبر نیست.');
-    }
-    final rawList = tickerJson['data'] is Map
-        ? tickerJson['data']['list']
-        : null;
-    if (rawList is! List) {
-      throw const FormatException('فهرست تیکرهای فیوچرز نامعتبر است.');
-    }
-
-    final tickers = <String, Map<String, dynamic>>{};
-    for (final item in rawList) {
-      if (item is! Map) continue;
-      final symbol = (item['s'] ?? item['symbol'])?.toString().toUpperCase();
-      if (symbol != null && symbol.endsWith('USDT')) {
-        tickers[symbol] = Map<String, dynamic>.from(item);
-      }
-    }
-
-    final html = pageResponses
-        .map((page) => utf8.decode(page.bodyBytes, allowMalformed: true))
-        .join('\n');
-    final discovered = <String>{};
-    // Intersect symbols actually present in the official index page with
-    // currently active linear contracts; no static contract list is used.
-    for (final symbol in tickers.keys) {
-      final pattern = RegExp(
-        '(^|[^A-Z0-9])' + RegExp.escape(symbol) + '([^A-Z0-9]|\$)',
-        caseSensitive: false,
+    // Fetch pages one at a time. Concurrent requests were resetting the
+    // connection on LBank page 2 and could discard the entire category.
+    final pages = <String>[];
+    for (var page = 1; page <= 3; page++) {
+      final uri = Uri.parse(_listingUrl).replace(
+        queryParameters: page == 1 ? null : {'page': '$page'},
       );
-      if (pattern.hasMatch(html)) discovered.add(symbol);
+      pages.add(await LBankCategoryMarketApi.fetchListingPage(_client, uri));
     }
 
+    final liveSymbols =
+        await LBankCategoryMarketApi.fetchLiveLinearSymbols(_client);
+    final discovered =
+        LBankCategoryMarketApi.symbolsMentionedIn(pages, liveSymbols);
     if (discovered.isEmpty) {
       throw const FormatException(
-        'نمادهای شاخص از صفحه رسمی LBank استخراج نشدند؛ '
-        'ساختار صفحه یا دسترسی شبکه را باید بررسی کرد.',
+        'هیچ قرارداد فعالی در صفحات رسمی شاخص‌های LBank پیدا نشد.',
       );
     }
 
+    final quotes = await LBankCategoryMarketApi.fetchQuotes(
+      _client,
+      discovered,
+      categoryLabel: 'شاخص‌ها',
+    );
     final assets = discovered.map((symbol) {
-      final ticker = tickers[symbol]!;
+      final quote = quotes[symbol];
       return LBankIndexAsset(
         symbol: symbol,
-        name: _names[symbol] ?? symbol.replaceFirst('USDT', ''),
-        price: _number(ticker['c'] ?? ticker['lastPrice']),
-        change24h: _number(ticker['p'] ?? ticker['price24hPcnt']),
-        fundingRate: _number(ticker['f'] ?? ticker['fundingRate']),
+        name: _names[symbol] ?? symbol.substring(0, symbol.length - 4),
+        price: quote?.lastPrice,
+        change24h: quote?.change24h,
+        fundingRate: quote?.fundingRate,
       );
     }).toList()
       ..sort((a, b) => a.symbol.compareTo(b.symbol));
     return assets;
-  }
-
-  static double? _number(dynamic value) {
-    if (value == null || value.toString().isEmpty) return null;
-    return double.tryParse(value.toString());
   }
 
   void dispose() => _client.close();
