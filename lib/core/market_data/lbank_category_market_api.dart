@@ -202,14 +202,3 @@ class LBankCategoryMarketApi {
     return double.tryParse(value.toString());
   }
 }
-})',
-      );
-      return pattern.hasMatch(combined);
-    }).toSet();
-  }
-
-  static double? _number(dynamic value) {
-    if (value == null || value.toString().trim().isEmpty) return null;
-    return double.tryParse(value.toString());
-  }
-}
