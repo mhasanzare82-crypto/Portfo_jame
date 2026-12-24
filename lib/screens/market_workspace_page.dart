@@ -324,7 +324,7 @@ class _ForexMarketCardState extends State<_ForexMarketCard> {
               child: OutlinedButton.icon(
                 onPressed: () => _openMarketAssetDetails(
                   context,
-                  '$title',
+                  'Forex',
                   _assets.map((asset) => _MarketAssetDisplayRow(
                     name: asset.name,
                     symbol: asset.symbol,
@@ -475,7 +475,7 @@ class _IndicesMarketCardState extends State<_IndicesMarketCard> {
               child: OutlinedButton.icon(
                 onPressed: () => _openMarketAssetDetails(
                   context,
-                  '$title',
+                  'Indices',
                   _assets.map((asset) => _MarketAssetDisplayRow(
                     name: asset.name,
                     symbol: asset.symbol,
@@ -627,7 +627,7 @@ class _CommoditiesMarketCardState extends State<_CommoditiesMarketCard> {
               child: OutlinedButton.icon(
                 onPressed: () => _openMarketAssetDetails(
                   context,
-                  '$title',
+                  'Commodities',
                   _assets.map((asset) => _MarketAssetDisplayRow(
                     name: asset.name,
                     symbol: asset.symbol,
@@ -778,7 +778,7 @@ class _StocksMarketCardState extends State<_StocksMarketCard> {
               child: OutlinedButton.icon(
                 onPressed: () => _openMarketAssetDetails(
                   context,
-                  '$title',
+                  'Stocks',
                   _assets.map((asset) => _MarketAssetDisplayRow(
                     name: asset.name,
                     symbol: asset.symbol,
