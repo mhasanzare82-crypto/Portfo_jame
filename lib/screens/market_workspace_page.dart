@@ -2,9 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../core/market_data/market_data_models.dart';
-import '../core/market_data/market_data_registry.dart';
-import '../core/market_data/market_data_provider.dart';
+import '../core/market_data/lbank_metal_market_service.dart';
 import '../widgets/lbank_candlestick_chart.dart';
 
 /// Market workspace shown inside Market > Market.
@@ -37,6 +35,7 @@ class MarketWorkspacePage extends StatelessWidget {
   }
 }
 
+/// The prices page intentionally exposes only the LBank Metals card.
 class _MarketPricesTab extends StatefulWidget {
   const _MarketPricesTab();
 
@@ -45,156 +44,212 @@ class _MarketPricesTab extends StatefulWidget {
 }
 
 class _MarketPricesTabState extends State<_MarketPricesTab> {
-  final TextEditingController _symbolController =
-      TextEditingController(text: 'BTCUSDT');
-  String _sourceId = 'lbank_futures';
-  MarketPrice? _price;
+  final LBankMetalMarketService _service = LBankMetalMarketService();
+  List<LBankMetalQuote> _quotes = const [];
+  Timer? _refreshTimer;
+  bool _loading = true;
+  bool _refreshing = false;
   String? _error;
-  bool _loading = false;
-  Timer? _timer;
-  int _requestGeneration = 0;
-
-  MarketPriceProvider get _provider =>
-      MarketDataRegistry.priceById(_sourceId)!;
+  DateTime? _lastUpdated;
 
   @override
   void initState() {
     super.initState();
     _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _refresh(silent: true),
+    );
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _symbolController.dispose();
+    _refreshTimer?.cancel();
+    _service.dispose();
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    final symbol = _symbolController.text.trim().toUpperCase();
-    if (symbol.isEmpty || _loading) return;
-    final generation = ++_requestGeneration;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final result = await _provider.fetchPrice(symbol);
-      if (!mounted || generation != _requestGeneration) return;
-      setState(() => _price = result);
-    } catch (error) {
-      if (!mounted || generation != _requestGeneration) return;
-      setState(() => _error = error.toString());
-    } finally {
-      if (mounted && generation == _requestGeneration) {
-        setState(() => _loading = false);
-      }
+  Future<void> _refresh({bool silent = false}) async {
+    if (_refreshing) return;
+    _refreshing = true;
+    if (mounted && !silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
     }
+
+    try {
+      final result = await _service.fetchQuotes();
+      if (!mounted) return;
+      setState(() {
+        _quotes = result;
+        _lastUpdated = DateTime.now();
+        _error = result.isEmpty ? 'در حال حاضر داده‌ای برای فلزات دریافت نشد.' : null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  String _formatPrice(double? value) {
+    if (value == null) return '—';
+    return value.toStringAsFixed(value >= 100 ? 2 : 6);
+  }
+
+  String _formatPercent(double? ratio) {
+    if (ratio == null) return '—';
+    final percent = ratio * 100;
+    final sign = percent > 0 ? '+' : '';
+    return '$sign${percent.toStringAsFixed(4)}%';
+  }
+
+  Color _changeColor(BuildContext context, double? ratio) {
+    if (ratio == null || ratio == 0) {
+      return Theme.of(context).colorScheme.onSurface;
+    }
+    return ratio > 0 ? Colors.green : Theme.of(context).colorScheme.error;
+  }
+
+  Widget _buildQuotesTable(BuildContext context) {
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: DataTable(
+        columnSpacing: 22,
+        horizontalMargin: 12,
+        columns: const [
+          DataColumn(label: Text('دارایی')),
+          DataColumn(label: Text('قیمت'), numeric: true),
+          DataColumn(label: Text('تغییر ۲۴ ساعت'), numeric: true),
+          DataColumn(label: Text('نرخ تأمین مالی'), numeric: true),
+        ],
+        rows: _quotes.map((quote) {
+          return DataRow(
+            cells: [
+              DataCell(
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      quote.name,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      quote.symbol,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              DataCell(Text(_formatPrice(quote.lastPrice))),
+              DataCell(
+                Text(
+                  _formatPercent(quote.change24h),
+                  style: TextStyle(
+                    color: _changeColor(context, quote.change24h),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              DataCell(Text(_formatPercent(quote.fundingRate))),
+            ],
+          );
+        }).toList(),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       children: [
-        TextField(
-          controller: _symbolController,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            labelText: 'نماد بازار',
-            hintText: 'BTCUSDT',
-            border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              tooltip: 'اعمال نماد',
-              onPressed: _refresh,
-              icon: const Icon(Icons.check),
-            ),
-          ),
-          onSubmitted: (_) => _refresh(),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          value: _sourceId,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'منبع دریافت قیمت',
-            border: OutlineInputBorder(),
-          ),
-          items: MarketDataRegistry.priceProviders
-              .map((provider) => DropdownMenuItem(
-                    value: provider.id,
-                    child: Text(provider.displayName),
-                  ))
-              .toList(),
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() {
-              _sourceId = value;
-              _price = null;
-              _error = null;
-              _requestGeneration++;
-              _loading = false;
-            });
-            _refresh();
-          },
-        ),
-        const SizedBox(height: 20),
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                child: Row(
                   children: [
+                    const Icon(Icons.diamond_outlined),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: Text('قیمت لحظه‌ای',
-                          style: theme.textTheme.titleMedium),
+                      child: Text(
+                        'Metal',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
+                    if (_refreshing)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     IconButton(
-                      tooltip: 'به‌روزرسانی',
-                      onPressed: _loading ? null : _refresh,
+                      tooltip: 'به‌روزرسانی قیمت‌ها',
+                      onPressed: _refreshing ? null : () => _refresh(),
                       icon: const Icon(Icons.refresh),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                if (_loading && _price == null)
-                  const LinearProgressIndicator()
-                else if (_error != null && _price == null)
-                  Text(_error!,
-                      style: TextStyle(color: theme.colorScheme.error))
-                else
-                  Text(
-                    _price == null ? '—' : _price!.price.toString(),
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+              ),
+              const Divider(height: 1),
+              if (_loading && _quotes.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_quotes.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    _error ?? 'اطلاعاتی برای نمایش وجود ندارد.',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                )
+              else
+                _buildQuotesTable(context),
+              if (_error != null && _quotes.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text(
+                    'خطای به‌روزرسانی: $_error',
+                    style: TextStyle(
+                      color: theme.colorScheme.error,
+                      fontSize: 12,
                     ),
                   ),
-                if (_price != null) ...[
-                  const SizedBox(height: 8),
-                  Text('نماد: ' + _price!.symbol),
-                  Text('منبع: ' + _provider.displayName),
-                  Text('نوع بازار: ' + _price!.marketType),
-                  Text('آخرین دریافت: ' +
-                      _price!.timestamp.toLocal().toString(),
-                      style: theme.textTheme.bodySmall),
-                ],
-                if (_error != null && _price != null) ...[
-                  const SizedBox(height: 8),
-                  Text('خطای دریافت جدید: ' + _error!,
-                      style: TextStyle(color: theme.colorScheme.error)),
-                ],
-              ],
-            ),
+                ),
+              if (_lastUpdated != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text(
+                    'آخرین به‌روزرسانی: '
+                    '${TimeOfDay.fromDateTime(_lastUpdated!).format(context)}',
+                    style: theme.textTheme.bodySmall,
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+            ],
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'قیمت‌ها از منبع انتخاب‌شده دریافت می‌شوند. انتخاب منبع قیمت مستقل از منبع نمودار است.',
-          style: theme.textTheme.bodySmall,
         ),
       ],
     );
