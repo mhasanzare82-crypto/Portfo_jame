@@ -95,7 +95,7 @@ class LBankStocksMarketService {
     // LBank renders each market row as an anchor whose text contains the
     // contract ticker and a perpetual-contract marker.
     final anchorPattern = RegExp(
-      r'<a\\b([^>]*href=["\']([^"\']+)["\'][^>]*)>([\\s\\S]*?)</a>',
+      r'''<a\b([^>]*href=["']([^"']+)["'][^>]*)>([\s\S]*?)</a>''',
       caseSensitive: false,
     );
     for (final match in anchorPattern.allMatches(html)) {
@@ -114,7 +114,7 @@ class LBankStocksMarketService {
     // Some page versions expose symbols in structured JSON instead of links.
     if (results.isEmpty) {
       final jsonSymbol = RegExp(
-        r'"(?:symbol|baseCoin|contractCode)"\\s*:\\s*"([A-Z][A-Z0-9]{1,19})"',
+        r'"(?:symbol|baseCoin|contractCode)"\s*:\s*"([A-Z][A-Z0-9]{1,19})"',
       );
       for (final match in jsonSymbol.allMatches(html)) {
         final symbol = match.group(1)!;
@@ -136,7 +136,7 @@ class LBankStocksMarketService {
       .replaceAll('&nbsp;', ' ')
       .replaceAll('&#39;', "'")
       .replaceAll('&quot;', '"')
-      .replaceAll(RegExp(r'\\s+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
   String? _symbolFrom(String href, String text) {
@@ -144,7 +144,7 @@ class LBankStocksMarketService {
       ...RegExp(r'/([A-Z][A-Z0-9]{1,19})(?:[-_]?USDT)?(?:[/?#]|$)')
           .allMatches(href.toUpperCase())
           .map((m) => m.group(1)!),
-      ...RegExp(r'\\b([A-Z][A-Z0-9]{1,14})\\s*(?:پرپ|PERP)')
+      ...RegExp(r'\b([A-Z][A-Z0-9]{1,14})\s*(?:پرپ|PERP)')
           .allMatches(text.toUpperCase())
           .map((m) => m.group(1)!),
     ];
@@ -166,7 +166,7 @@ class LBankStocksMarketService {
   }
 
   String _cleanName(String text, String symbol) {
-    final cleaned = text.replaceAll(RegExp(r'\\bPERP\\b|پرپ', caseSensitive: false), '')
+    final cleaned = text.replaceAll(RegExp(r'\bPERP\b|پرپ', caseSensitive: false), '')
         .replaceAll(symbol, '')
         .trim();
     return cleaned.isEmpty ? symbol : cleaned;
