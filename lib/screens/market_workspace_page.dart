@@ -6,6 +6,7 @@ import '../core/market_data/lbank_metal_market_service.dart';
 import '../core/market_data/lbank_stocks_market_service.dart';
 import '../core/market_data/lbank_commodities_market_service.dart';
 import '../core/market_data/lbank_indices_market_service.dart';
+import '../core/market_data/lbank_forex_market_service.dart';
 import '../widgets/lbank_candlestick_chart.dart';
 
 /// Market workspace shown inside Market > Market.
@@ -181,6 +182,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        const _ForexMarketCard(),
         const _IndicesMarketCard(),
         const _CommoditiesMarketCard(),
         const _StocksMarketCard(),
@@ -262,6 +264,176 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   }
 }
 
+
+class _ForexMarketCard extends StatefulWidget {
+  const _ForexMarketCard();
+
+  @override
+  State<_ForexMarketCard> createState() => _ForexMarketCardState();
+}
+
+class _ForexMarketCardState extends State<_ForexMarketCard> {
+  final LBankForexMarketService _service = LBankForexMarketService();
+  List<LBankForexAsset> _assets = const [];
+  bool _loading = false;
+  String? _error;
+  DateTime? _updatedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _service.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final assets = await _service.fetchAssets();
+      if (!mounted) return;
+      setState(() {
+        _assets = assets;
+        _updatedAt = DateTime.now();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _price(double? value) {
+    if (value == null) return '—';
+    return value.toStringAsFixed(value >= 100 ? 2 : 6);
+  }
+
+  String _percent(double? value) {
+    if (value == null) return '—';
+    final percent = value * 100;
+    return '${percent > 0 ? '+' : ''}${percent.toStringAsFixed(4)}%';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(
+              children: [
+                const Icon(Icons.currency_exchange_outlined),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Forex',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      )),
+                ),
+                Text('${_assets.length} جفت‌ارز',
+                    style: theme.textTheme.bodySmall),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'استخراج مجدد نمادهای فارکس و به‌روزرسانی قیمت‌ها',
+                  onPressed: _loading ? null : _refresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          if (_assets.isEmpty && _loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_assets.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                _error ?? 'برای دریافت فهرست فارکس، به‌روزرسانی را بزنید.',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columnSpacing: 22,
+                columns: const [
+                  DataColumn(label: Text('جفت‌ارز')),
+                  DataColumn(label: Text('قیمت'), numeric: true),
+                  DataColumn(label: Text('تغییر ۲۴ ساعت'), numeric: true),
+                  DataColumn(label: Text('نرخ تأمین مالی'), numeric: true),
+                ],
+                rows: _assets.map((asset) => DataRow(cells: [
+                  DataCell(
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(asset.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text(asset.symbol, style: theme.textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                  DataCell(Text(_price(asset.price))),
+                  DataCell(Text(
+                    _percent(asset.change24h),
+                    style: TextStyle(
+                      color: (asset.change24h ?? 0) > 0
+                          ? Colors.green
+                          : (asset.change24h ?? 0) < 0
+                              ? theme.colorScheme.error
+                              : null,
+                    ),
+                  )),
+                  DataCell(Text(_percent(asset.fundingRate))),
+                ])).toList(),
+              ),
+            ),
+          if (_error != null && _assets.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text('به‌روزرسانی ناموفق: $_error',
+                  style: TextStyle(color: theme.colorScheme.error)),
+            ),
+          if (_updatedAt != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                'آخرین به‌روزرسانی: ${TimeOfDay.fromDateTime(_updatedAt!).format(context)}',
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 class _IndicesMarketCard extends StatefulWidget {
   const _IndicesMarketCard();
