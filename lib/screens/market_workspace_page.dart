@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/market_data/lbank_metal_market_service.dart';
+import '../core/market_data/lbank_stocks_market_service.dart';
 import '../widgets/lbank_candlestick_chart.dart';
 
 /// Market workspace shown inside Market > Market.
@@ -178,6 +179,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        const _StocksMarketCard(),
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -252,6 +254,186 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
           ),
         ),
       ],
+    );
+  }
+}
+
+
+class _StocksMarketCard extends StatefulWidget {
+  const _StocksMarketCard();
+
+  @override
+  State<_StocksMarketCard> createState() => _StocksMarketCardState();
+}
+
+class _StocksMarketCardState extends State<_StocksMarketCard> {
+  final LBankStocksMarketService _service = LBankStocksMarketService();
+  List<LBankStockAsset> _assets = const [];
+  bool _loading = false;
+  String? _error;
+  DateTime? _updatedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _service.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final assets = await _service.fetchAssets();
+      if (!mounted) return;
+      setState(() {
+        _assets = assets;
+        _updatedAt = DateTime.now();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _percent(double? value) {
+    if (value == null) return '—';
+    final percent = value * 100;
+    return '${percent > 0 ? '+' : ''}${percent.toStringAsFixed(4)}%';
+  }
+
+  String _price(double? value) {
+    if (value == null) return '—';
+    return value.toStringAsFixed(value >= 100 ? 2 : 6);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(
+              children: [
+                const Icon(Icons.business_outlined),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Stocks',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      )),
+                ),
+                Text('${_assets.length} دارایی',
+                    style: theme.textTheme.bodySmall),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'استخراج مجدد ۱۴ صفحه و به‌روزرسانی قیمت‌ها',
+                  onPressed: _loading ? null : _refresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          if (_assets.isEmpty && _loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_assets.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                _error ?? 'برای نمایش دارایی‌ها، به‌روزرسانی را بزنید.',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columnSpacing: 18,
+                columns: const [
+                  DataColumn(label: Text('نماد و شرکت')),
+                  DataColumn(label: Text('قیمت'), numeric: true),
+                  DataColumn(label: Text('تغییر ۲۴ساعت'), numeric: true),
+                  DataColumn(label: Text('Funding'), numeric: true),
+                ],
+                rows: _assets.map((asset) => DataRow(cells: [
+                  DataCell(
+                    SizedBox(
+                      width: 190,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(asset.symbol,
+                              style: const TextStyle(fontWeight: FontWeight.bold)),
+                          Text(asset.name,
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall),
+                          if (asset.description.isNotEmpty)
+                            Text(asset.description,
+                                maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                )),
+                        ],
+                      ),
+                    ),
+                  ),
+                  DataCell(Text(_price(asset.price))),
+                  DataCell(Text(_percent(asset.change24h),
+                      style: TextStyle(
+                        color: (asset.change24h ?? 0) > 0
+                            ? Colors.green
+                            : (asset.change24h ?? 0) < 0
+                                ? theme.colorScheme.error
+                                : null,
+                      ))),
+                  DataCell(Text(_percent(asset.fundingRate))),
+                ])).toList(),
+              ),
+            ),
+          if (_error != null && _assets.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text('به‌روزرسانی ناموفق: $_error',
+                  style: TextStyle(color: theme.colorScheme.error)),
+            ),
+          if (_updatedAt != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                'آخرین به‌روزرسانی: ${TimeOfDay.fromDateTime(_updatedAt!).format(context)}',
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
