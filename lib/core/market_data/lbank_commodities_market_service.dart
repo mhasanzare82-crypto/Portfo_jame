@@ -1,10 +1,7 @@
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 
-/// Discovers commodity futures shown on LBank's official category page and
-/// enriches them from the public linear-futures ticker endpoint.
+import 'lbank_category_market_api.dart';
+
 class LBankCommodityAsset {
   const LBankCommodityAsset({
     required this.symbol,
@@ -28,8 +25,6 @@ class LBankCommoditiesMarketService {
   final http.Client _client;
   static const _listingUrl =
       'https://www.lbank.com/fa/market/futures/commodities';
-  static const _tickersUrl =
-      'https://openapi.lbank.com/api/v3/market/tickers-full';
 
   static const Map<String, String> _names = {
     'GOLDUSDT': 'طلا',
@@ -46,87 +41,39 @@ class LBankCommoditiesMarketService {
   };
 
   Future<List<LBankCommodityAsset>> fetchAssets() async {
-    final responses = await Future.wait([
-      _client.get(Uri.parse(_listingUrl), headers: const {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
-            '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-        'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
-      }).timeout(const Duration(seconds: 20)),
-      _client.post(Uri.parse(_tickersUrl), headers: const {
-        'Content-Type': 'application/json',
-      }, body: jsonEncode({'category': 'linear'}))
-          .timeout(const Duration(seconds: 20)),
-    ]);
-
-    final page = responses[0];
-    if (page.statusCode != 200) {
-      throw Exception('دریافت فهرست کالاهای LBank ناموفق بود '
-          '(HTTP ${page.statusCode}).');
-    }
-    final tickerResponse = responses[1];
-    if (tickerResponse.statusCode != 200) {
-      throw Exception('دریافت قیمت‌های فیوچرز LBank ناموفق بود '
-          '(HTTP ${tickerResponse.statusCode}).');
-    }
-
-    final tickerJson = jsonDecode(tickerResponse.body);
-    if (tickerJson is! Map || tickerJson['code'] != 200) {
-      throw const FormatException('پاسخ API قیمت‌های LBank معتبر نیست.');
-    }
-    final rawList = tickerJson['data'] is Map
-        ? tickerJson['data']['list']
-        : null;
-    if (rawList is! List) {
-      throw const FormatException('فهرست تیکرهای فیوچرز نامعتبر است.');
-    }
-
-    final tickers = <String, Map<String, dynamic>>{};
-    for (final item in rawList) {
-      if (item is! Map) continue;
-      final symbol = (item['s'] ?? item['symbol'])?.toString().toUpperCase();
-      if (symbol != null && symbol.endsWith('USDT')) {
-        tickers[symbol] = Map<String, dynamic>.from(item);
-      }
-    }
-
-    final html = utf8.decode(page.bodyBytes, allowMalformed: true);
-    final discovered = <String>{};
-    // Match only contracts already returned by the live linear ticker API.
-    // The category page may render rows in HTML or in its hydration payload,
-    // so inspect the complete response rather than depending on anchor markup.
-    for (final symbol in tickers.keys) {
-      final escaped = RegExp.escape(symbol);
-      final occurrence = RegExp(
-        '(^|[^A-Z0-9])' + escaped + '([^A-Z0-9]|\$)',
-        caseSensitive: false,
-      );
-      if (occurrence.hasMatch(html)) discovered.add(symbol);
-    }
-
+    final page = await LBankCategoryMarketApi.fetchListingPage(
+      _client,
+      Uri.parse(_listingUrl),
+    );
+    final liveSymbols =
+        await LBankCategoryMarketApi.fetchLiveLinearSymbols(_client);
+    final discovered = LBankCategoryMarketApi.symbolsMentionedIn(
+      [page],
+      liveSymbols,
+    );
     if (discovered.isEmpty) {
       throw const FormatException(
-        'نمادهای کالا از صفحه رسمی LBank استخراج نشدند؛ '
-        'ساختار صفحه یا دسترسی شبکه را باید بررسی کرد.',
+        'هیچ قرارداد فعالی در فهرست رسمی کالاهای LBank پیدا نشد.',
       );
     }
 
+    final quotes = await LBankCategoryMarketApi.fetchQuotes(
+      _client,
+      discovered,
+      categoryLabel: 'کالاها',
+    );
     final assets = discovered.map((symbol) {
-      final ticker = tickers[symbol]!;
+      final quote = quotes[symbol];
       return LBankCommodityAsset(
         symbol: symbol,
-        name: _names[symbol] ?? symbol.replaceFirst('USDT', ''),
-        price: _number(ticker['c'] ?? ticker['lastPrice']),
-        change24h: _number(ticker['p'] ?? ticker['price24hPcnt']),
-        fundingRate: _number(ticker['f'] ?? ticker['fundingRate']),
+        name: _names[symbol] ?? symbol.substring(0, symbol.length - 4),
+        price: quote?.lastPrice,
+        change24h: quote?.change24h,
+        fundingRate: quote?.fundingRate,
       );
     }).toList()
       ..sort((a, b) => a.symbol.compareTo(b.symbol));
     return assets;
-  }
-
-  static double? _number(dynamic value) {
-    if (value == null || value.toString().isEmpty) return null;
-    return double.tryParse(value.toString());
   }
 
   void dispose() => _client.close();
