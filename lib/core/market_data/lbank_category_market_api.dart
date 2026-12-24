@@ -191,7 +191,7 @@ class LBankCategoryMarketApi {
     final combined = pages.join('\n').toUpperCase();
     return liveSymbols.where((symbol) {
       final pattern = RegExp(
-        '(^|[^A-Z0-9])${RegExp.escape(symbol)}([^A-Z0-9]|${r'
+        '(^|[^A-Z0-9])${RegExp.escape(symbol)}([^A-Z0-9]|\\\$)',
       );
       return pattern.hasMatch(combined);
     }).toSet();
