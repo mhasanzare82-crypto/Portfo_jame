@@ -14,6 +14,7 @@ on:
       - feature/market-prices-chart-workspace
       - feature/market-metal-card
       - feature/market-stocks-auto-discovery
+      - fix/lbank-market-format-and-asset-pages
       - main
     paths:
       - '.github/workflows/build-apk.yml'
