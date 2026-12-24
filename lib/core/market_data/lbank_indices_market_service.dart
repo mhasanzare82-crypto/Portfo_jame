@@ -94,7 +94,9 @@ class LBankIndicesMarketService {
       }
     }
 
-    final html = pageResponses\n        .map((page) => utf8.decode(page.bodyBytes, allowMalformed: true))\n        .join('\\n');
+    final html = pageResponses
+        .map((page) => utf8.decode(page.bodyBytes, allowMalformed: true))
+        .join('\n');
     final discovered = <String>{};
     // Intersect symbols actually present in the official index page with
     // currently active linear contracts; no static contract list is used.
