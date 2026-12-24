@@ -97,7 +97,7 @@ class LBankCommoditiesMarketService {
     for (final symbol in tickers.keys) {
       final escaped = RegExp.escape(symbol);
       final occurrence = RegExp(
-        '(^|[^A-Z0-9])' + escaped + '([^A-Z0-9]|$)',
+        '(^|[^A-Z0-9])' + escaped + '([^A-Z0-9]|\$)',
         caseSensitive: false,
       );
       if (occurrence.hasMatch(html)) discovered.add(symbol);
