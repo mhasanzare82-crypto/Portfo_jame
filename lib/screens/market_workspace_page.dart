@@ -103,24 +103,8 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     }
   }
 
-  String _formatPrice(double? value) {
-    if (value == null) return '—';
-    return value.toStringAsFixed(value >= 100 ? 2 : 6);
-  }
 
-  String _formatPercent(double? ratio) {
-    if (ratio == null) return '—';
-    final percent = ratio * 100;
-    final sign = percent > 0 ? '+' : '';
-    return '$sign${percent.toStringAsFixed(4)}%';
-  }
 
-  Color _changeColor(BuildContext context, double? ratio) {
-    if (ratio == null || ratio == 0) {
-      return Theme.of(context).colorScheme.onSurface;
-    }
-    return ratio > 0 ? Colors.green : Theme.of(context).colorScheme.error;
-  }
 
   Widget _buildQuotesTable(BuildContext context) {
     return Padding(
@@ -279,16 +263,7 @@ class _ForexMarketCardState extends State<_ForexMarketCard> {
     }
   }
 
-  String _price(double? value) {
-    if (value == null) return '—';
-    return value.toStringAsFixed(value >= 100 ? 2 : 6);
-  }
 
-  String _percent(double? value) {
-    if (value == null) return '—';
-    final percent = value * 100;
-    return '${percent > 0 ? '+' : ''}${percent.toStringAsFixed(4)}%';
-  }
 
   @override
   Widget build(BuildContext context) {
