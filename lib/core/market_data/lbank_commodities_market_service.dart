@@ -91,25 +91,16 @@ class LBankCommoditiesMarketService {
 
     final html = utf8.decode(page.bodyBytes, allowMalformed: true);
     final discovered = <String>{};
-    final anchor = RegExp(
-      r'''<a\b[^>]*href=["']([^"']+)["'][^>]*>''',
-      caseSensitive: false,
-    );
-    for (final match in anchor.allMatches(html)) {
-      final href = Uri.tryParse(match.group(1) ?? '');
-      if (href == null) continue;
-      final segments = href.pathSegments
-          .map((part) => part.toUpperCase())
-          .toList();
-      for (final segment in segments) {
-        final candidate = segment.replaceAll(RegExp(r'[^A-Z0-9]'), '');
-        final symbol = candidate.endsWith('USDT')
-            ? candidate
-            : '${candidate}USDT';
-        // Intersect page links with active futures tickers. This excludes
-        // navigation links and avoids maintaining a hard-coded symbol list.
-        if (tickers.containsKey(symbol)) discovered.add(symbol);
-      }
+    // Match only contracts already returned by the live linear ticker API.
+    // The category page may render rows in HTML or in its hydration payload,
+    // so inspect the complete response rather than depending on anchor markup.
+    for (final symbol in tickers.keys) {
+      final escaped = RegExp.escape(symbol);
+      final occurrence = RegExp(
+        '(^|[^A-Z0-9])' + escaped + '([^A-Z0-9]|$)',
+        caseSensitive: false,
+      );
+      if (occurrence.hasMatch(html)) discovered.add(symbol);
     }
 
     if (discovered.isEmpty) {
