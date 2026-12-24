@@ -102,7 +102,7 @@ class LBankIndicesMarketService {
     // currently active linear contracts; no static contract list is used.
     for (final symbol in tickers.keys) {
       final pattern = RegExp(
-        '(^|[^A-Z0-9])' + RegExp.escape(symbol) + '([^A-Z0-9]|$)',
+        '(^|[^A-Z0-9])' + RegExp.escape(symbol) + '([^A-Z0-9]|\$)',
         caseSensitive: false,
       );
       if (pattern.hasMatch(html)) discovered.add(symbol);
