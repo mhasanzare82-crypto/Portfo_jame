@@ -179,6 +179,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        const _CommoditiesMarketCard(),
         const _StocksMarketCard(),
         Card(
           clipBehavior: Clip.antiAlias,
