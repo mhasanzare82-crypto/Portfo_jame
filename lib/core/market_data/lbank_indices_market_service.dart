@@ -46,24 +46,29 @@ class LBankIndicesMarketService {
   };
 
   Future<List<LBankIndexAsset>> fetchAssets() async {
-    final responses = await Future.wait([
-      _client.get(Uri.parse(_listingUrl), headers: const {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
-            '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-        'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
-      }).timeout(const Duration(seconds: 20)),
-      _client.post(Uri.parse(_tickersUrl), headers: const {
-        'Content-Type': 'application/json',
-      }, body: jsonEncode({'category': 'linear'}))
-          .timeout(const Duration(seconds: 20)),
-    ]);
-
-    final page = responses[0];
-    if (page.statusCode != 200) {
-      throw Exception('دریافت فهرست شاخص‌های LBank ناموفق بود '
-          '(HTTP ${page.statusCode}).');
+    final pageResponses = await Future.wait(
+      List.generate(3, (index) {
+        final pageUri = Uri.parse(_listingUrl).replace(
+          queryParameters: index == 0 ? null : {'page': '${index + 1}'},
+        );
+        return _client.get(pageUri, headers: const {
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
+              '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+          'Accept-Language': 'fa,en-US;q=0.9,en;q=0.8',
+        }).timeout(const Duration(seconds: 20));
+      }),
+    );
+    for (var index = 0; index < pageResponses.length; index++) {
+      if (pageResponses[index].statusCode != 200) {
+        throw Exception('دریافت صفحه ${index + 1} شاخص‌های LBank ناموفق بود '
+            '(HTTP ${pageResponses[index].statusCode}).');
+      }
     }
-    final tickerResponse = responses[1];
+    final tickerResponse = await _client.post(
+      Uri.parse(_tickersUrl),
+      headers: const {'Content-Type': 'application/json'},
+      body: jsonEncode({'category': 'linear'}),
+    ).timeout(const Duration(seconds: 20));
     if (tickerResponse.statusCode != 200) {
       throw Exception('دریافت قیمت‌های فیوچرز LBank ناموفق بود '
           '(HTTP ${tickerResponse.statusCode}).');
@@ -89,7 +94,7 @@ class LBankIndicesMarketService {
       }
     }
 
-    final html = utf8.decode(page.bodyBytes, allowMalformed: true);
+    final html = pageResponses\n        .map((page) => utf8.decode(page.bodyBytes, allowMalformed: true))\n        .join('\\n');
     final discovered = <String>{};
     // Intersect symbols actually present in the official index page with
     // currently active linear contracts; no static contract list is used.
