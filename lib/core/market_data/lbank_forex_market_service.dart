@@ -92,7 +92,7 @@ class LBankForexMarketService {
     // currently online linear futures contracts.
     for (final symbol in available.keys) {
       final pattern = RegExp(
-        '(^|[^A-Z0-9])' + RegExp.escape(symbol) + '([^A-Z0-9]|$)',
+        '(^|[^A-Z0-9])' + RegExp.escape(symbol) + '([^A-Z0-9]|\$)',
         caseSensitive: false,
       );
       if (pattern.hasMatch(html)) discovered.add(symbol);
